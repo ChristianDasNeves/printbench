@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { decodeCursor, keysetPage, listModels } from '@pb/api'
 import { listModelPage } from '@pb/core'
+import { withModelCredits } from '@/lib/api/model-credits'
 import { apiRoute } from '@/lib/api/handler'
 import { modelRowView } from '@/lib/api/serialise'
 
@@ -20,5 +21,8 @@ export const GET = apiRoute(listModels, async ({ db, query }) => {
     },
   })
   const page = keysetPage(rows, query.limit, (row) => [row.name, row.id])
-  return { data: page.data.map(modelRowView), nextCursor: page.nextCursor }
+  return {
+    data: await withModelCredits(db, page.data.map(modelRowView)),
+    nextCursor: page.nextCursor,
+  }
 })

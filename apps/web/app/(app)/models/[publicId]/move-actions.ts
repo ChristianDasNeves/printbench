@@ -2,17 +2,10 @@
 
 import { and, eq, isNull, or } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
-import {
-  MoveError,
-  PolicyError,
-  assertCan,
-  assertMoveAllowed,
-  createStorageAdapter,
-  resolveLibraryLocation,
-} from '@pb/core'
+import { MoveError, PolicyError, assertCan } from '@pb/core'
 import { requireUser } from '@pb/auth'
 import { getDb, schema } from '@pb/db'
-import { JOB, getStartedQueue } from '@pb/jobs'
+import { enqueueModelMove, locateForMove } from '@/lib/model-move'
 import { audit } from '@/lib/audit'
 
 /**
@@ -35,17 +28,6 @@ export interface MoveTarget {
   occupied: boolean
 }
 
-async function locate(publicId: string) {
-  const rows = await getDb()
-    .select({ model: schema.models, library: schema.libraries })
-    .from(schema.models)
-    .innerJoin(schema.libraries, eq(schema.libraries.id, schema.models.libraryId))
-    .where(eq(schema.models.publicId, publicId))
-    .limit(1)
-
-  return rows[0]
-}
-
 /**
  * Libraries this model could move into.
  *
@@ -64,7 +46,7 @@ export async function listMoveTargets(publicId: string): Promise<MoveTarget[]> {
     return []
   }
 
-  const found = await locate(publicId)
+  const found = await locateForMove(getDb(), publicId)
   if (!found) return []
 
   const db = getDb()
@@ -132,45 +114,19 @@ export async function moveToLibrary(
     const user = await requireUser()
     assertCan({ id: user.id, role: user.role ?? null, banned: user.banned ?? false }, 'model:edit')
 
-    const db = getDb()
-    const found = await locate(publicId)
-    if (!found) return { ok: false, error: 'That model no longer exists.' }
-
-    const destinationRows = await db
-      .select()
-      .from(schema.libraries)
-      .where(eq(schema.libraries.id, destinationLibraryId))
-      .limit(1)
-
-    const destinationRow = destinationRows[0]
-    if (!destinationRow) return { ok: false, error: 'That library no longer exists.' }
-
-    await assertMoveAllowed(
-      db,
-      createStorageAdapter(await resolveLibraryLocation(getDb(), found.library)),
-      createStorageAdapter(await resolveLibraryLocation(getDb(), destinationRow)),
-      found.model.id,
-      { destinationPath },
-    )
-
-    // The web process only sends jobs; start its queue before the first move.
-    const queue = await getStartedQueue()
-    await queue.send(
-      JOB.modelMove,
-      {
-        modelId: found.model.id,
-        destinationLibraryId,
-        destinationPath,
-      },
-      { singletonKey: `move:${found.model.id}` },
+    const { name, from, to } = await enqueueModelMove(
+      getDb(),
+      publicId,
+      destinationLibraryId,
+      destinationPath,
     )
     await audit(
       user,
       'model.moved',
-      { type: 'model', id: publicId, label: found.model.name },
+      { type: 'model', id: publicId, label: name },
       {
-        from: found.library.name,
-        to: destinationRow.name,
+        from,
+        to,
       },
     )
 
@@ -179,9 +135,7 @@ export async function moveToLibrary(
 
     return {
       ok: true,
-      message:
-        `Moving "${found.model.name}" to ${destinationRow.name}. ` +
-        'Its tags, notes and share link come with it.',
+      message: `Moving "${name}" to ${to}. ` + 'Its tags, notes and share link come with it.',
     }
   } catch (error) {
     if (error instanceof MoveError) return { ok: false, error: error.message }
@@ -200,6 +154,6 @@ export async function moveToLibrary(
  * progress-reporting mechanism this is the only user of.
  */
 export async function currentLibrary(publicId: string): Promise<string | null> {
-  const found = await locate(publicId)
+  const found = await locateForMove(getDb(), publicId)
   return found?.model.libraryId ?? null
 }

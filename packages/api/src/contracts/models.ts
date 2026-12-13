@@ -316,3 +316,23 @@ export const removeModelFromCollection = defineContract({
   access: { scope: 'model:write', action: 'collection:edit' },
   params: membershipParams,
 })
+
+export const moveModel = defineContract({
+  id: 'moveModel',
+  method: 'POST',
+  path: '/models/{publicId}/move',
+  tag: 'Models',
+  summary: 'Move a model to another writable library',
+  description:
+    'Queues a worker job. The relative path is preserved unless destinationPath is supplied. Read the model again to confirm its libraryId changed.',
+  access: { scope: 'model:write', action: 'model:edit' },
+  params: publicIdParam,
+  body: z.object({
+    destinationLibraryId: z.uuid(),
+    destinationPath: z.string().trim().min(1).max(1000).optional(),
+  }),
+  status: 202,
+  response: z.object({ queued: z.boolean() }),
+  idempotent: true,
+  audited: true,
+})
