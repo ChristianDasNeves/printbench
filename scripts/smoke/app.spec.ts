@@ -111,6 +111,13 @@ f 4 1 5
       path.join(scanPath, 'Smoke Model', 'cover.svg'),
       '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>',
     )
+    // Enough artwork to require several pages even on desktop (BROWSE-001).
+    for (let i = 1; i <= 15; i++) {
+      await writeFile(
+        path.join(scanPath, 'Smoke Model', `detail-${i}.svg`),
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
+      )
+    }
     await createThrowawayAccount(db, { name: 'Smoke Admin', email, password })
     await db.execute(sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`)
     await db.execute(sql`
@@ -157,6 +164,20 @@ f 4 1 5
     )
 
     const gallery = page.getByRole('group', { name: 'Preview files' })
+    const previous = gallery.getByRole('button', { name: 'Previous thumbnails' })
+    const next = gallery.getByRole('button', { name: 'Next thumbnails' })
+    const thumbnails = gallery.getByRole('button', { name: /^Preview / })
+    await expect(previous).toBeDisabled()
+    await expect(gallery.getByText(/^1–\d+ of 18$/)).toBeVisible()
+    await next.click()
+    await expect(thumbnails.first()).not.toBeInViewport()
+    await expect(thumbnails.first()).toHaveAttribute('aria-pressed', 'true')
+    await previous.click()
+    await expect(thumbnails.first()).toBeInViewport({ ratio: 1 })
+    await thumbnails.last().focus()
+    await expect(next).toBeDisabled()
+    await expect(gallery.getByText(/–18 of 18$/)).toBeVisible()
+
     const stl = gallery.getByRole('button', { name: 'Preview smoke.stl' })
     await expect(stl.locator('img')).toHaveJSProperty('complete', true)
     await stl.click()
