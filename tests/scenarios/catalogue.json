@@ -728,6 +728,15 @@
       "deployments": ["compose", "nas"],
       "source": "be319aa",
       "bug": "be319aa"
+    },
+    {
+      "id": "BUG-164",
+      "title": "A scanner that lost its database lock could overwrite recovered history and inventory",
+      "persona": "admin",
+      "tier": "nightly",
+      "deployments": ["compose", "nas"],
+      "source": "#164",
+      "bug": "#164"
     }
   ]
 }

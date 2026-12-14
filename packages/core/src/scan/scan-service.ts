@@ -34,6 +34,7 @@ import {
   assertLibraryScanLock,
   withLibraryScanLock,
   type LibraryScanLock,
+  type ScanDb,
 } from './library-scan-lock'
 
 /**
@@ -113,12 +114,12 @@ export async function scanLibrary(deps: ScanDeps, options: ScanOptions = {}): Pr
 
 /** The importer reuses its publication lock instead of waiting on itself. */
 export async function scanLibraryUnderLock(
-  { db, storage, library }: ScanDeps,
+  { db: poolDb, storage, library }: ScanDeps,
   options: ScanOptions,
   lease: LibraryScanLock,
   sourceImport?: { id: string; modelPath: string },
 ): Promise<ScanOutcome> {
-  assertLibraryScanLock(lease, db, library.id)
+  const db = assertLibraryScanLock(lease, poolDb, library.id)
   const mode = options.mode ?? 'deep'
   const startedAt = new Date()
 
@@ -322,25 +323,27 @@ export async function scanLibraryUnderLock(
       await refreshModelSearchVectors(db, touchedModelIds.slice(i, i + 500))
     }
 
-    await db
-      .update(schema.scanRuns)
-      .set({
-        status: 'succeeded',
-        finishedAt: new Date(),
-        dirsWalked: outcome.dirsWalked,
-        filesSeen: outcome.filesSeen,
-        modelsCreated: outcome.modelsCreated,
-        modelsUpdated: outcome.modelsUpdated,
-        modelsMissing: outcome.modelsMissing,
-        filesQueued: outcome.filesQueued,
-        errors: outcome.errors.length > 0 ? outcome.errors : null,
-      })
-      .where(eq(schema.scanRuns.id, scanRunId))
+    await db.transaction(async (tx) => {
+      await tx
+        .update(schema.scanRuns)
+        .set({
+          status: 'succeeded',
+          finishedAt: new Date(),
+          dirsWalked: outcome.dirsWalked,
+          filesSeen: outcome.filesSeen,
+          modelsCreated: outcome.modelsCreated,
+          modelsUpdated: outcome.modelsUpdated,
+          modelsMissing: outcome.modelsMissing,
+          filesQueued: outcome.filesQueued,
+          errors: outcome.errors.length > 0 ? outcome.errors : null,
+        })
+        .where(eq(schema.scanRuns.id, scanRunId))
 
-    await db
-      .update(schema.libraries)
-      .set({ lastScanId: scanRunId, updatedAt: new Date() })
-      .where(eq(schema.libraries.id, library.id))
+      await tx
+        .update(schema.libraries)
+        .set({ lastScanId: scanRunId, updatedAt: new Date() })
+        .where(eq(schema.libraries.id, library.id))
+    })
     await emitEvent(db, 'scan.completed', {
       ...scanEvent(scanRunId, library.id),
       modelsCreated: outcome.modelsCreated,
@@ -381,7 +384,7 @@ interface UpsertResult {
 }
 
 async function upsertModel(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   model: GroupedModel,
   seenAt: Date,
@@ -391,14 +394,14 @@ async function upsertModel(
     // Files and their source reservation become visible together. A cancelled
     // import cannot expose an unreserved model to an already delivered analyzer.
     return db.transaction((transaction) =>
-      upsertModelRows(transaction as unknown as Database, libraryId, model, seenAt, sourceImportId),
+      upsertModelRows(transaction, libraryId, model, seenAt, sourceImportId),
     )
   }
   return upsertModelRows(db, libraryId, model, seenAt)
 }
 
 async function upsertModelRows(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   model: GroupedModel,
   seenAt: Date,
@@ -477,7 +480,7 @@ async function upsertModelRows(
 }
 
 async function upsertFiles(
-  db: Database,
+  db: ScanDb,
   modelId: string,
   model: GroupedModel,
   seenAt: Date,
@@ -586,7 +589,7 @@ function extensionFrom(filename: string): string {
  * scan itself, safe.
  */
 async function foldRenamedModels(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   models: GroupedModel[],
   excluded: Set<string>,
@@ -681,11 +684,7 @@ function fingerprintOf(files: { filename: string; size: number }[]): string {
 }
 
 /** Denormalised counts and the preview pick, both used by the grid. */
-async function updateModelRollups(
-  db: Database,
-  modelId: string,
-  model: GroupedModel,
-): Promise<void> {
+async function updateModelRollups(db: ScanDb, modelId: string, model: GroupedModel): Promise<void> {
   const files = await db
     .select({
       id: schema.modelFiles.id,
@@ -723,7 +722,7 @@ async function updateModelRollups(
 // ---------------------------------------------------------------------------
 
 async function markMissing(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   scanStartedAt: Date,
 ): Promise<{ models: number; files: number }> {
@@ -756,7 +755,7 @@ async function markMissing(
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function countLiveModels(db: Database, libraryId: string): Promise<number> {
+async function countLiveModels(db: ScanDb, libraryId: string): Promise<number> {
   const result = await db.execute<{ n: number }>(sql`
     SELECT count(*)::int AS n FROM models
     WHERE library_id = ${libraryId} AND missing_at IS NULL
@@ -766,7 +765,7 @@ async function countLiveModels(db: Database, libraryId: string): Promise<number>
 
 /** How many live models are NOT among the paths this scan found. */
 async function countModelsNotIn(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   seenPaths: Set<string>,
 ): Promise<number> {
@@ -779,7 +778,7 @@ async function countModelsNotIn(
 }
 
 async function loadFingerprints(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
 ): Promise<Map<string, DirFingerprint>> {
   const rows = await db
@@ -797,7 +796,7 @@ async function loadFingerprints(
 }
 
 async function saveFingerprints(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   fingerprints: Map<string, DirFingerprint>,
   seenAt: Date,
@@ -849,7 +848,7 @@ export { markMissing as __markMissingForTests, countModelsNotIn as __countModels
  * sidecar are authoritative, including null values and empty tag lists.
  */
 async function restoreFromSidecar(
-  db: Database,
+  db: ScanDb,
   storage: StorageAdapter,
   modelId: string,
   modelPath: string,
