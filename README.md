@@ -34,7 +34,7 @@ See the [PrintBench roadmap](https://printbench.app/roadmap/) for planned, in-pr
 
 - **Finds your models for you.** Folders become models, with thumbnails rendered for STL, 3MF, OBJ and PLY. Even a 6 GB STL renders without trouble.
 - **Fast search that forgives typos.** Filter by tag, creator, licence, format or "never printed". Searches are plain URLs you can bookmark and share.
-- **Preview in 3D** right in the browser.
+- **Preview each part in 3D.** Select a thumbnail to open that file in the browser, or browse project images and print photos in the same gallery.
 - **Organise your way** with tags (and tag merge), creators, nested collections and a private Liked list.
 - **Know your filament stock.** Manage individual spools, weigh remaining filament, and track multi-spool print consumption and costs.
 - **Keep a print log.** Record printer, material, settings, rating and notes, and see a success rate per model.
