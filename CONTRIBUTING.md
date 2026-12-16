@@ -128,6 +128,23 @@ CI installs Chromium and runs this suite after the unit/integration tests and
 web build. Failure screenshots are kept as a `smoke-failures` Actions artifact
 for seven days. `npm run check` does not launch the browser suite.
 
+### Documentation screenshots
+
+`npm run screenshots` starts the production web build and a worker, scans a copy
+of `demo-library`, adds sample collections, prints and queue entries, and writes
+images to `docs-screenshots/` under the paths the docs site uses. It needs the
+same things as the smoke suite: an empty, migrated database, a web build, and
+ports 3000 and 3001 free. Use a fresh database for every run.
+
+```bash
+npm run build -w @pb/web
+DATABASE_URL=postgres://... npm run screenshots
+```
+
+To cover another screen, add it to `SHOTS` in `scripts/screenshots/capture.mts`,
+and any data it needs to `seed.ts`. Two runs of the same code can differ by one
+colour level in a few anti-aliased pixels, so compare images with a tolerance.
+
 ### The verify scripts
 
 These drive a running dev server end to end, creating throwaway accounts and
