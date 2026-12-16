@@ -29,6 +29,7 @@ import { PageHeader } from '@/components/shell/page-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { formatBytes, formatDimensions } from '@/components/model/model-card'
+import { previewItems } from '@/components/viewer/preview-items'
 import { ModelPreview } from '@/components/viewer/model-preview'
 import { DownloadModelButton } from './download-button'
 import { ModelEditor } from './model-editor'
@@ -172,16 +173,19 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
   const canCollect = can(policyUser, 'collection:edit')
   const allCollections = canCollect ? await listCollections(db) : []
 
-  // The largest rendered mesh represents the model, and its dimensions are the
-  // ones worth showing — a support-only variant is not what people measure.
-  const hero = files
-    .filter((f) => f.thumb_state === 'ok' && !f.missing_at)
-    .sort((a, b) => Number(b.size) - Number(a.size))[0]
-
-  const selectedPreview = model.preview_file_id
-    ? files.find((file) => file.id === model.preview_file_id && !file.missing_at)
-    : undefined
-  const selectedImage = selectedPreview?.category === 'image' ? selectedPreview : undefined
+  const previews = previewItems(
+    files.filter((file) => !file.missing_at),
+    model.preview_file_id,
+  )
+  for (const photo of photos) {
+    previews.push({
+      id: photo.id,
+      label: photo.caption || 'Print photo',
+      thumbnail: `/api/photos/${photo.id}/thumb`,
+      image: `/api/photos/${photo.id}/image`,
+      mesh: null,
+    })
+  }
 
   const heroDimensions = formatDimensions(
     Number(model.bbox_x ?? 0),
@@ -214,12 +218,6 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
     : null
 
   /*
-   * The viewer needs a mesh we can parse in the browser, which is not
-   * necessarily the file chosen as the preview — that may well be an image the
-   * creator supplied. Largest wins: a support-only variant is rarely the one
-   * someone wants to inspect.
-   */
-  /*
    * Opening a file in a slicer is the thing most people came to do, so it
    * belongs beside Download rather than only on a file row inside a collapsed
    * folder. Supports and other extras are legitimate choices, so the button
@@ -229,11 +227,6 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
     .filter((f) => !f.missing_at && slicersFor(f.extension).length > 0)
     .sort((a, b) => Number(b.size) - Number(a.size))
     .map((f) => ({ id: f.id, filename: f.filename }))
-
-  const VIEWABLE = new Set(['stl', '3mf', 'obj', 'ply'])
-  const viewable = files
-    .filter((f) => !f.missing_at && VIEWABLE.has(f.extension.toLowerCase()))
-    .sort((a, b) => Number(b.size) - Number(a.size))[0]
 
   /*
    * Built here rather than in the client component: only the server knows the
@@ -373,32 +366,12 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
       */}
       <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
         <div className="min-w-0 space-y-6">
-          {(viewable || selectedImage || hero) && (
-            <ModelPreview
-              key={model.public_id}
-              name={model.name}
-              imageUrl={
-                selectedImage
-                  ? `/api/files/${selectedImage.id}/raw?inline=1`
-                  : hero
-                    ? `/api/files/${hero.id}/thumb?v=${encodeURIComponent(hero.thumb_key ?? '')}`
-                    : null
-              }
-              model={
-                viewable
-                  ? {
-                      fileId: viewable.id,
-                      format: viewable.extension.toLowerCase() as 'stl' | '3mf' | 'obj' | 'ply',
-                      fileSize: Number(viewable.size),
-                      filename: viewable.filename.split('/').pop() ?? viewable.filename,
-                      thumbnailFileId: hero?.id ?? null,
-                      thumbnailKey: hero?.thumb_key ?? null,
-                      maxBytes: settings.viewerMaxBytes,
-                    }
-                  : null
-              }
-            />
-          )}
+          <ModelPreview
+            key={model.public_id}
+            name={model.name}
+            items={previews}
+            maxBytes={settings.viewerMaxBytes}
+          />
 
           {model.notes && (
             <Card>

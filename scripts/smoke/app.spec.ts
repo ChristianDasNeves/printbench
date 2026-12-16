@@ -85,7 +85,7 @@ test('browser scan, upload, thumbnail delivery and revoked permissions', async (
     }>(sql`
       SELECT m.public_id, f.id AS file_id, f.thumb_state
       FROM models m JOIN model_files f ON f.model_id = m.id
-      WHERE m.library_id = ${libraryId} LIMIT 1`)
+      WHERE m.library_id = ${libraryId} AND f.extension = 'stl' LIMIT 1`)
     return result.rows[0]
   }
 
@@ -93,6 +93,32 @@ test('browser scan, upload, thumbnail delivery and revoked permissions', async (
     await mkdir(path.join(scanPath, 'Smoke Model'), { recursive: true })
     await mkdir(uploadPath, { recursive: true })
     await writeFile(path.join(scanPath, 'Smoke Model', 'smoke.stl'), mesh)
+    // A square pyramid has six triangles, so a stale STL canvas is detectable.
+    await writeFile(
+      path.join(scanPath, 'Smoke Model', 'pyramid.obj'),
+      `v 0 0 0
+v 10 0 0
+v 10 10 0
+v 0 10 0
+v 5 5 10
+f 1 4 3 2
+f 1 2 5
+f 2 3 5
+f 3 4 5
+f 4 1 5
+`,
+    )
+    await writeFile(
+      path.join(scanPath, 'Smoke Model', 'cover.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>',
+    )
+    // Enough artwork to require several pages even on desktop (BROWSE-001).
+    for (let i = 1; i <= 15; i++) {
+      await writeFile(
+        path.join(scanPath, 'Smoke Model', `detail-${i}.svg`),
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
+      )
+    }
     await createThrowawayAccount(db, { name: 'Smoke Admin', email, password })
     await db.execute(sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`)
     await db.execute(sql`
@@ -137,6 +163,34 @@ test('browser scan, upload, thumbnail delivery and revoked permissions', async (
     expect((await fetch(`http://localhost:3000/api/files/${scanned.file_id}/thumb`)).status).toBe(
       403,
     )
+
+    const gallery = page.getByRole('group', { name: 'Preview files' })
+    const previous = gallery.getByRole('button', { name: 'Previous thumbnails' })
+    const next = gallery.getByRole('button', { name: 'Next thumbnails' })
+    const thumbnails = gallery.getByRole('button', { name: /^Preview / })
+    await expect(previous).toBeDisabled()
+    await expect(gallery.getByText(/^1–\d+ of 18$/)).toBeVisible()
+    await next.click()
+    await expect(thumbnails.first()).not.toBeInViewport()
+    await expect(thumbnails.first()).toHaveAttribute('aria-pressed', 'true')
+    await previous.click()
+    await expect(thumbnails.first()).toBeInViewport({ ratio: 1 })
+    await thumbnails.last().focus()
+    await expect(next).toBeDisabled()
+    await expect(gallery.getByText(/–18 of 18$/)).toBeVisible()
+
+    const stl = gallery.getByRole('button', { name: 'Preview smoke.stl' })
+    await expect(stl.locator('img')).toHaveJSProperty('complete', true)
+    await stl.click()
+    await expect(page.getByText('4 triangles', { exact: true })).toBeVisible()
+    const obj = gallery.getByRole('button', { name: 'Preview pyramid.obj' })
+    await obj.click()
+    await expect(obj).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText('6 triangles', { exact: true })).toBeVisible()
+    await gallery.getByRole('button', { name: 'Preview cover.svg' }).click()
+    await expect(page.getByRole('img', { name: 'cover.svg' })).toHaveJSProperty('naturalWidth', 10)
+    await page.getByRole('button', { name: '3D model', exact: true }).click()
+    await expect(page.getByText('6 triangles', { exact: true })).toBeVisible()
 
     await page.goto('/upload')
     await page.getByLabel('Save to library').selectOption(uploadId)
