@@ -86,7 +86,7 @@ export function shots(models: Record<string, string>): Shot[] {
 
   return [
     { file: 'getting-started/dashboard.png', url: '/' },
-    { file: 'guide/dashboard-full.png', url: '/', height: 1000 },
+    { file: 'guide/dashboard-full.png', url: '/', height: 1500 },
     {
       file: 'guide/command-menu.png',
       url: '/',
