@@ -141,9 +141,9 @@ npm run build -w @pb/web
 DATABASE_URL=postgres://... npm run screenshots
 ```
 
-To cover another screen, add it to `SHOTS` in `scripts/screenshots/capture.mts`,
-and any data it needs to `seed.ts`. Two runs of the same code can differ by one
-colour level in a few anti-aliased pixels, which the comparison ignores.
+To cover another screen, add it to `scripts/screenshots/shots.ts`, and any data
+it needs to `seed.ts` or `fixtures.ts`. Two runs of the same code can differ in a
+few anti-aliased pixels, which the comparison ignores.
 
 On a pull request that touches the app, the `Screenshots` workflow captures both
 the base branch and the change, and comments with the screens that differ. The

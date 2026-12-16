@@ -11,7 +11,7 @@ If no documentation changes are needed, explain why.
 -->
 
 <!--
-A new screen also needs an entry in SHOTS in scripts/screenshots/capture.mts, or
+A new screen also needs an entry in scripts/screenshots/shots.ts, or
 its screenshot is never taken and nothing notices when it goes out of date.
 -->
 

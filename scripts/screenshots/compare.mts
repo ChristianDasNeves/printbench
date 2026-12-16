@@ -10,7 +10,11 @@ import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 
-// Anti-aliasing moves a few pixels by one level between runs of the same code.
+// Rounded corners and scaled images are not drawn identically every time. Between
+// runs of the same code that has moved a couple of dozen pixels at most, so fewer
+// than this many is noise. Changing one word of text moves far more.
+const NOISE_PIXELS = 40
+// A difference this faint in one colour channel is not counted at all.
 const TOLERANCE = 2
 
 const [before, after, report] = process.argv.slice(2)
@@ -30,7 +34,14 @@ async function differs(a: string, b: string) {
     [a, b].map((file) => sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true })),
   )
   if (x!.info.width !== y!.info.width || x!.info.height !== y!.info.height) return true
-  return x!.data.some((value, index) => Math.abs(value - y!.data[index]!) > TOLERANCE)
+  let pixels = 0
+  for (let start = 0; start < x!.data.length; start += 4) {
+    const moved = [0, 1, 2, 3].some(
+      (channel) => Math.abs(x!.data[start + channel]! - y!.data[start + channel]!) > TOLERANCE,
+    )
+    if (moved && ++pixels > NOISE_PIXELS) return true
+  }
+  return false
 }
 
 const [old, current] = await Promise.all([images(before), images(after)])
