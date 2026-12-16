@@ -821,7 +821,7 @@ function unindexedUnicodeCandidates(
 }
 
 async function planDeferredLegacyUnicode(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   models: GroupedModel[],
   storedExclusions: Set<string>,
@@ -950,7 +950,7 @@ type LegacyModelCorrection = ReturnType<typeof planUnicodeCorrections>[number]
  * Do not modify any rows before the scan safety guards pass.
  */
 async function planLegacyModelCorrections(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   models: GroupedModel[],
   excluded: Set<string>,
@@ -1047,7 +1047,7 @@ async function planLegacyModelCorrections(
 
 /** Apply only the identity corrections approved by the safety checks. */
 async function applyLegacyModelCorrections(
-  db: Database,
+  db: ScanDb,
   libraryId: string,
   corrections: LegacyModelCorrection[],
 ): Promise<number> {
