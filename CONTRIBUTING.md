@@ -147,7 +147,8 @@ few anti-aliased pixels, which the comparison ignores.
 
 On a pull request that touches the app, the `Screenshots` workflow captures both
 the base branch and the change, and comments with the screens that differ. The
-before and after images are attached to the run as `screenshot-changes`. It does
+before and after images are attached to the run as `screenshot-changes`, and
+every screen as the change renders it as `screenshots`. It does
 not block merging. To compare two captures yourself:
 
 ```bash
