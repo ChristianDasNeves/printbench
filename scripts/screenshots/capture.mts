@@ -77,6 +77,17 @@ function start(args: string[], cwd = '.') {
   servers.push(spawn(args[0]!, args.slice(1), { cwd, env, stdio: 'inherit', detached: true }))
 }
 
+async function stop(server: ChildProcess) {
+  if (server.exitCode !== null || server.signalCode !== null) return
+  const exited = new Promise((resolve) => server.once('exit', resolve))
+  try {
+    process.kill(-server.pid!, 'SIGTERM')
+  } catch {
+    return
+  }
+  await exited
+}
+
 async function healthy(url: string) {
   for (let attempt = 0; attempt < 120; attempt++) {
     if (
@@ -187,12 +198,7 @@ try {
 } finally {
   await browser.close()
   await pool.end()
-  for (const server of servers) {
-    try {
-      process.kill(-server.pid!, 'SIGTERM')
-    } catch {
-      // Already exited.
-    }
-  }
+  // Wait for them: the next capture needs the ports, and the worker is still using the files.
+  await Promise.all(servers.map(stop))
   await rm(root, { recursive: true, force: true })
 }

@@ -143,7 +143,16 @@ DATABASE_URL=postgres://... npm run screenshots
 
 To cover another screen, add it to `SHOTS` in `scripts/screenshots/capture.mts`,
 and any data it needs to `seed.ts`. Two runs of the same code can differ by one
-colour level in a few anti-aliased pixels, so compare images with a tolerance.
+colour level in a few anti-aliased pixels, which the comparison ignores.
+
+On a pull request that touches the app, the `Screenshots` workflow captures both
+the base branch and the change, and comments with the screens that differ. The
+before and after images are attached to the run as `screenshot-changes`. It does
+not block merging. To compare two captures yourself:
+
+```bash
+npx tsx scripts/screenshots/compare.mts <before> <after> <report>
+```
 
 ### The verify scripts
 
