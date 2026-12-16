@@ -29,7 +29,14 @@ import {
   listFilaments,
   searchFilamentCatalog,
 } from './filaments'
-import { getMe, getOpenApiDocument, getSystemInfo, listMyTokens, revokeMyToken } from './identity'
+import {
+  getApiIndex,
+  getMe,
+  getOpenApiDocument,
+  getSystemInfo,
+  listMyTokens,
+  revokeMyToken,
+} from './identity'
 import {
   browseFolders,
   createLibrary,
@@ -55,6 +62,7 @@ import {
   listMyLikes,
   quickSearch,
   searchModels,
+  moveModel,
   removeModelFromCollection,
   unlikeModel,
   updateModel,
@@ -116,6 +124,7 @@ export const CONTRACTS: readonly RouteContract[] = [
   unlikeModel,
   getSystemInfo,
   getOpenApiDocument,
+  getApiIndex,
   listLibraries,
   getLibrary,
   createLibrary,
@@ -131,6 +140,7 @@ export const CONTRACTS: readonly RouteContract[] = [
   updateModel,
   deleteModel,
   addModelToCollection,
+  moveModel,
   removeModelFromCollection,
   listModelFiles,
   getModelArchive,

@@ -23,6 +23,8 @@ type Route = ReturnType<typeof apiRoute>
 
 const user = randomUUID()
 const library = randomUUID()
+const creator = randomUUID()
+const groups = [randomUUID(), randomUUID()]
 const modelIds = [0, 1, 2, 3, 4].map(() => randomUUID())
 const publicIds = modelIds.map((_, index) => `pgtest${randomUUID().slice(0, 8)}${index}`)
 let token: string
@@ -85,6 +87,20 @@ describe('list pagination', { tags: ['integration'] }, () => {
                 ${publicIds[index]}, 1, 10)`)
     }
 
+    await db
+      .insert(schema.creators)
+      .values({ id: creator, name: 'Maker', slug: creator, publicId: creator.slice(0, 12) })
+    await db
+      .update(schema.models)
+      .set({ creatorId: creator })
+      .where(eq(schema.models.id, modelIds[0]!))
+    for (const [index, id] of groups.entries()) {
+      await db
+        .insert(schema.collections)
+        .values({ id, name: 'Set ' + index, slug: id, publicId: id.slice(0, 12) })
+      await db.insert(schema.collectionModels).values({ collectionId: id, modelId: modelIds[0]! })
+    }
+
     // Prints a microsecond apart within one millisecond, and two at the very same instant.
     for (const at of ['000100', '000200', '000300', '000300', '000900']) {
       await db.execute(sql`
@@ -121,10 +137,24 @@ describe('list pagination', { tags: ['integration'] }, () => {
     }))
   })
 
+  it('keeps all collections and the creator together on one card', async () => {
+    const { body } = await get(models, { libraryId: library })
+    expect(body.data).toHaveLength(modelIds.length)
+    expect(body.data).toContainEqual(
+      expect.objectContaining({
+        publicId: publicIds[0],
+        creator: { id: creator, name: 'Maker' },
+        collections: groups.map((id, index) => ({ id, name: 'Set ' + index })),
+      }),
+    )
+  })
+
   afterAll(async () => {
     const db = getDb()
     await db.delete(schema.printRuns).where(inArray(schema.printRuns.modelId, modelIds))
     await db.delete(schema.models).where(eq(schema.models.libraryId, library))
+    await db.delete(schema.collections).where(inArray(schema.collections.id, groups))
+    await db.delete(schema.creators).where(eq(schema.creators.id, creator))
     await db.delete(schema.libraries).where(eq(schema.libraries.id, library))
     await db.delete(schema.auditEvents).where(eq(schema.auditEvents.actorId, user))
     await db.delete(schema.user).where(eq(schema.user.id, user))

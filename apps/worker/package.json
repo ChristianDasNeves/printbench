@@ -19,7 +19,7 @@
     "@tus/file-store": "^2.1.2",
     "@tus/server": "^2.4.7",
     "archiver": "^8.0.0",
-    "chokidar": "^6.0.0",
+    "chokidar": "^6.0.1",
     "drizzle-orm": "^0.45.4",
     "mqtt": "^5.17.0",
     "pg": "^8.23.1",

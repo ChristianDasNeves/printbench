@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/PrintBench/printbench/releases/latest"><img src="https://img.shields.io/github/v/release/PrintBench/printbench?label=version&style=flat-square"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square"></a>
   <img src="https://img.shields.io/badge/runs_on-Docker-2496ED?style=flat-square&logo=docker&logoColor=white">
   <img src="https://img.shields.io/badge/needs-Postgres_only-336791?style=flat-square&logo=postgresql&logoColor=white">
 </p>
@@ -34,7 +34,7 @@ See the [PrintBench roadmap](https://printbench.app/roadmap/) for planned, in-pr
 
 - **Finds your models for you.** Folders become models, with thumbnails rendered for STL, 3MF, OBJ and PLY. Even a 6 GB STL renders without trouble.
 - **Fast search that forgives typos.** Filter by tag, creator, licence, format or "never printed". Searches are plain URLs you can bookmark and share.
-- **Preview in 3D** right in the browser.
+- **Preview each part in 3D.** Select a thumbnail to open that file in the browser, or browse project images and print photos in the same gallery.
 - **Organise your way** with tags (and tag merge), creators, nested collections and a private Liked list.
 - **Know your filament stock.** Manage individual spools, weigh remaining filament, and track multi-spool print consumption and costs.
 - **Keep a print log.** Record printer, material, settings, rating and notes, and see a success rate per model.
@@ -105,4 +105,11 @@ Security vulnerabilities go through [SECURITY.md](SECURITY.md), privately, rathe
 
 ## License
 
-[MIT](LICENSE), © 2026 Owl Media.
+[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`), © 2026 Owl Media.
+
+You can use, study, modify and share PrintBench. If you distribute a modified version, or run one
+for other people over a network, you must make its source available under the same license.
+
+PrintBench was MIT-licensed up to and including v0.12.0. Those releases remain available under MIT;
+the original notice is kept in [LICENSES/MIT.txt](LICENSES/MIT.txt) and still covers code written
+before the change.

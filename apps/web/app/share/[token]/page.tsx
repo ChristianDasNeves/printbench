@@ -6,7 +6,8 @@ import { getDb } from '@pb/db'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { formatBytes } from '@/components/model/model-card'
-import { ShareViewer } from './share-viewer'
+import { ModelPreview } from '@/components/viewer/model-preview'
+import { previewItems } from '@/components/viewer/preview-items'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,19 +67,6 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
     ORDER BY category, filename`)
 
   const totalSize = files.rows.reduce((sum, file) => sum + Number(file.size), 0)
-  const hero = files.rows
-    .filter((file) => file.thumb_state === 'ok')
-    .sort(
-      (a, b) =>
-        Number(b.category === 'image') - Number(a.category === 'image') ||
-        Number(b.size) - Number(a.size),
-    )[0]
-
-  const VIEWABLE = new Set(['stl', '3mf', 'obj', 'ply'])
-  const viewable = files.rows
-    .filter((file) => VIEWABLE.has(file.extension.toLowerCase()))
-    .sort((a, b) => Number(b.size) - Number(a.size))[0]
-
   return (
     <main className="mx-auto max-w-4xl px-5 py-10 sm:px-8">
       <header className="mb-6">
@@ -101,15 +89,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         </div>
       </header>
 
-      <ShareViewer
-        token={token}
-        fileId={viewable?.id ?? null}
-        format={(viewable?.extension.toLowerCase() ?? 'stl') as 'stl' | '3mf' | 'obj' | 'ply'}
-        fileSize={Number(viewable?.size ?? 0)}
-        filename={viewable?.filename ?? ''}
-        thumbnailFileId={hero?.id ?? null}
-        thumbnailKey={hero?.thumb_key ?? null}
-      />
+      <ModelPreview name={model.name} items={previewItems(files.rows, null, token)} />
 
       <section className="mt-6">
         <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">

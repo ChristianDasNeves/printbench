@@ -29,7 +29,10 @@ const SPLIT_NON_ALNUM = `regexp_replace(%s, '[^[:alnum:]]+', ' ', 'g')`
  * spread into `($1, $2, ...)`, which Postgres reads as a record and refuses to
  * cast to uuid[]. `sql.param` passes it as one array parameter.
  */
-export async function refreshModelSearchVectors(db: Database, modelIds: string[]): Promise<void> {
+export async function refreshModelSearchVectors(
+  db: Pick<Database, 'execute'>,
+  modelIds: string[],
+): Promise<void> {
   if (modelIds.length === 0) return
 
   await db.execute(sql`

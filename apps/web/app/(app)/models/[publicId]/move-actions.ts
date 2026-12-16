@@ -1,29 +1,11 @@
 'use server'
 
-import { and, eq, isNull, or } from 'drizzle-orm'
-import { revalidatePath } from 'next/cache'
-import {
-  MoveError,
-  PolicyError,
-  assertCan,
-  assertMoveAllowed,
-  createStorageAdapter,
-  resolveLibraryLocation,
-} from '@pb/core'
+import { eq } from 'drizzle-orm'
+import { MoveError, PolicyError, assertCan, listUploadTargets } from '@pb/core'
 import { requireUser } from '@pb/auth'
 import { getDb, schema } from '@pb/db'
-import { JOB, getStartedQueue } from '@pb/jobs'
-import { audit } from '@/lib/audit'
-
-/**
- * Moving a model to another library.
- *
- * The work happens in the worker — a move between two backends copies every
- * byte, and that does not belong in the process rendering pages. But a queued
- * job can only report "started", so everything that would refuse the move is
- * checked here first and answered immediately. The job checks again, because
- * anything it checks can change between the click and the move.
- */
+import { locateForMove, prepareModelMove } from '@/lib/model-move'
+import { queueModelMove } from '../queue-model-move'
 
 type Result = { ok: true; message: string } | { ok: false; error: string }
 
@@ -33,17 +15,6 @@ export interface MoveTarget {
   backend: 'local' | 's3'
   /** A model already sits at the path this one would take. */
   occupied: boolean
-}
-
-async function locate(publicId: string) {
-  const rows = await getDb()
-    .select({ model: schema.models, library: schema.libraries })
-    .from(schema.models)
-    .innerJoin(schema.libraries, eq(schema.libraries.id, schema.models.libraryId))
-    .where(eq(schema.models.publicId, publicId))
-    .limit(1)
-
-  return rows[0]
 }
 
 /**
@@ -64,32 +35,11 @@ export async function listMoveTargets(publicId: string): Promise<MoveTarget[]> {
     return []
   }
 
-  const found = await locate(publicId)
+  const found = await locateForMove(getDb(), publicId)
   if (!found) return []
 
   const db = getDb()
-  const rows = await db
-    .select({
-      id: schema.libraries.id,
-      name: schema.libraries.name,
-      backend: schema.libraries.backend,
-      path: schema.libraries.path,
-      s3ConnectionId: schema.libraries.s3ConnectionId,
-    })
-    .from(schema.libraries)
-    .where(
-      and(
-        or(eq(schema.libraries.kind, 'managed'), eq(schema.libraries.allowWrites, true)),
-        // A library being removed takes nothing new.
-        isNull(schema.libraries.removalMode),
-      ),
-    )
-
-  const candidates = rows.filter(
-    (row) =>
-      row.id !== found.model.libraryId &&
-      (row.backend === 's3' ? Boolean(row.s3ConnectionId) : Boolean(row.path)),
-  )
+  const candidates = (await listUploadTargets(db)).filter((row) => row.id !== found.model.libraryId)
 
   if (candidates.length === 0) return []
 
@@ -115,14 +65,7 @@ export async function listMoveTargets(publicId: string): Promise<MoveTarget[]> {
   }))
 }
 
-/**
- * Checks the move, then queues it.
- *
- * The check is the useful half of this function. It runs against the same code
- * the job does, so a refusal shown here is the refusal the job would have
- * reached — rather than a second, looser opinion that lets through moves the
- * worker then declines silently.
- */
+/** Check storage for the individual move before reserving its destination. */
 export async function moveToLibrary(
   publicId: string,
   destinationLibraryId: string,
@@ -132,55 +75,19 @@ export async function moveToLibrary(
     const user = await requireUser()
     assertCan({ id: user.id, role: user.role ?? null, banned: user.banned ?? false }, 'model:edit')
 
-    const db = getDb()
-    const found = await locate(publicId)
-    if (!found) return { ok: false, error: 'That model no longer exists.' }
-
-    const destinationRows = await db
-      .select()
-      .from(schema.libraries)
-      .where(eq(schema.libraries.id, destinationLibraryId))
-      .limit(1)
-
-    const destinationRow = destinationRows[0]
-    if (!destinationRow) return { ok: false, error: 'That library no longer exists.' }
-
-    await assertMoveAllowed(
-      db,
-      createStorageAdapter(await resolveLibraryLocation(getDb(), found.library)),
-      createStorageAdapter(await resolveLibraryLocation(getDb(), destinationRow)),
-      found.model.id,
-      { destinationPath },
+    const { model, source, destination, path } = await prepareModelMove(
+      getDb(),
+      publicId,
+      destinationLibraryId,
+      destinationPath,
     )
-
-    // The web process only sends jobs; start its queue before the first move.
-    const queue = await getStartedQueue()
-    await queue.send(
-      JOB.modelMove,
-      {
-        modelId: found.model.id,
-        destinationLibraryId,
-        destinationPath,
-      },
-      { singletonKey: `move:${found.model.id}` },
-    )
-    await audit(
-      user,
-      'model.moved',
-      { type: 'model', id: publicId, label: found.model.name },
-      {
-        from: found.library.name,
-        to: destinationRow.name,
-      },
-    )
-
-    revalidatePath(`/models/${publicId}`)
-    revalidatePath('/models')
+    const result = await queueModelMove(user, model, source, destination, path)
+    if (!result.ok) return result
 
     return {
       ok: true,
       message:
-        `Moving "${found.model.name}" to ${destinationRow.name}. ` +
+        `Moving "${model.name}" to ${destination.name}. ` +
         'Its tags, notes and share link come with it.',
     }
   } catch (error) {
@@ -189,17 +96,4 @@ export async function moveToLibrary(
     console.error('[move]', error)
     return { ok: false, error: 'Could not start that move.' }
   }
-}
-
-/**
- * Where the model is now, so the page can tell whether a queued move landed.
- *
- * The move happens in the worker, so the page that queued it has no way of
- * knowing when it finished. This is what the button polls — the library id
- * changing is the move completing, and it is one small query rather than a
- * progress-reporting mechanism this is the only user of.
- */
-export async function currentLibrary(publicId: string): Promise<string | null> {
-  const found = await locate(publicId)
-  return found?.model.libraryId ?? null
 }

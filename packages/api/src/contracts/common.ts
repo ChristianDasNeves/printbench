@@ -43,6 +43,8 @@ export const modelSummarySchema = z
     libraryId: z.uuid(),
     libraryName: z.string(),
     creatorId: z.uuid().nullable(),
+    creator: z.object({ id: z.uuid(), name: z.string() }).nullable().optional(),
+    collections: z.array(z.object({ id: z.uuid(), name: z.string() })).optional(),
     fileCount: z.number().int(),
     /** Bytes. */
     totalSize: z.number(),

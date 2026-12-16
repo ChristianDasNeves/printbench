@@ -550,15 +550,9 @@ describe('model source import service', { tags: ['integration'] }, () => {
     let count = 0
     const transaction = vi.spyOn(db, 'transaction').mockImplementation((callback, config) =>
       originalTransaction(async (tx) => {
-        const execute = tx.execute.bind(tx)
-        tx.execute = ((query: Parameters<typeof tx.execute>[0]) =>
-          execute(query).then((result) => {
-            if ((result.rows[0] as { acquired?: boolean } | undefined)?.acquired === false)
-              scanAttempted()
-            return result
-          })) as typeof tx.execute
-        // Import-id lease, library lease, atomic model reservation, then metadata.
-        if (++count === 4) {
+        // The import-id lease and metadata use the pool. The scan and model
+        // reservation run on the session holding the library lock.
+        if (++count === 2) {
           metadataEntered()
           await held
         }
@@ -583,6 +577,8 @@ describe('model source import service', { tags: ['integration'] }, () => {
         applied: false,
         reason: 'Source import metadata is reserved.',
       })
+      // The competing scanner releases its client after a failed try-lock.
+      pool.once('release', scanAttempted)
       scanning = scanLibrary(
         { db, storage, library: location },
         {
@@ -642,6 +638,7 @@ describe('model source import service', { tags: ['integration'] }, () => {
       releaseMetadata()
       await importing
       await scanning
+      pool.off('release', scanAttempted)
       transaction.mockRestore()
       health.mockRestore()
     }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PrintBench API",
-    "version": "0.12.0",
+    "version": "0.13.0",
     "description": "Authenticate with `Authorization: Bearer <token>`, using a token made in Settings. A token acts as the user who made it, limited to its scopes. Clients must ignore response fields and enum values they do not recognise: version 1 only ever adds them."
   },
   "servers": [{ "url": "/api/v1" }],
@@ -486,6 +486,48 @@
                   "properties": { "openapi": { "type": "string" } },
                   "required": ["openapi"],
                   "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "operationId": "getApiIndex",
+        "summary": "Where to start",
+        "description": "Needs no token, so a client, or a person who opened `/api/v1` in a browser, can tell a PrintBench server is there and find the rest. Holds no data from the instance.",
+        "tags": ["System"],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "product": { "type": "string", "const": "PrintBench" },
+                    "apiVersion": { "type": "string", "const": "1" },
+                    "version": { "type": "string" },
+                    "links": {
+                      "type": "object",
+                      "properties": {
+                        "openapi": { "type": "string" },
+                        "me": { "type": "string" },
+                        "docs": { "type": "string", "format": "uri" }
+                      },
+                      "required": ["openapi", "me", "docs"]
+                    }
+                  },
+                  "required": ["product", "apiVersion", "version", "links"]
                 }
               }
             }
@@ -1957,6 +1999,124 @@
             }
           },
           "409": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/models/{publicId}/move": {
+      "post": {
+        "operationId": "moveModel",
+        "summary": "Move a model to another writable library",
+        "description": "Queues a worker job. The relative path is preserved unless destinationPath is supplied. Read the model again to confirm its libraryId changed.",
+        "tags": ["Models"],
+        "security": [{ "bearerAuth": [] }],
+        "x-required-scope": "model:write",
+        "parameters": [
+          {
+            "name": "publicId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Any unique string, up to 255 printable characters. Sending the same call again with the same key within 24 hours returns the first answer (marked `Idempotent-Replayed: true`) instead of doing the work twice. A failed call does not keep its key.",
+            "schema": { "type": "string", "maxLength": 255 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "destinationLibraryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "destinationPath": { "type": "string", "minLength": 1, "maxLength": 1000 }
+                },
+                "required": ["destinationLibraryId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted: the work continues in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "queued": { "type": "boolean" } },
+                  "required": ["queued"]
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "Where to read the resource or follow the work.",
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "415": {
             "description": "See the problem body for which failure this is.",
             "content": {
               "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
@@ -8160,6 +8320,38 @@
               { "type": "null" }
             ]
           },
+          "creator": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            }
+          },
           "fileCount": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -8412,6 +8604,38 @@
               { "type": "null" }
             ]
           },
+          "creator": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            }
+          },
           "fileCount": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -8467,6 +8691,38 @@
               { "type": "null" }
             ]
           },
+          "creator": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            }
+          },
           "fileCount": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -8487,39 +8743,7 @@
           "boundingBox": { "$ref": "#/components/schemas/BoundingBox" },
           "notes": { "type": ["string", "null"] },
           "missing": { "type": "boolean" },
-          "creator": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  },
-                  "name": { "type": "string" }
-                },
-                "required": ["id", "name"]
-              },
-              { "type": "null" }
-            ]
-          },
           "tags": { "type": "array", "items": { "type": "string" } },
-          "collections": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "name": { "type": "string" }
-              },
-              "required": ["id", "name"]
-            }
-          },
           "links": {
             "type": "array",
             "items": {
@@ -8581,6 +8805,8 @@
           "libraryId",
           "libraryName",
           "creatorId",
+          "creator",
+          "collections",
           "fileCount",
           "totalSize",
           "isPackage",
@@ -8588,9 +8814,7 @@
           "boundingBox",
           "notes",
           "missing",
-          "creator",
           "tags",
-          "collections",
           "links",
           "license",
           "parentPackage",
@@ -8703,6 +8927,38 @@
               },
               { "type": "null" }
             ]
+          },
+          "creator": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            }
           },
           "fileCount": {
             "type": "integer",

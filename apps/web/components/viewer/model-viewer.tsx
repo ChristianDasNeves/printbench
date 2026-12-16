@@ -23,46 +23,30 @@ import type { MeshFormat, MeshLoadResponse } from '@/workers/mesh-loader.worker'
 /** Above this, the user must ask. Chosen to sit well inside a tab's budget. */
 export const AUTO_LOAD_LIMIT = 150 * 1024 * 1024
 
-/** The authenticated routes, which is what almost every caller wants. */
-function defaultUrlFor(fileId: string, kind: 'raw' | 'thumb'): string {
-  return kind === 'thumb' ? `/api/files/${fileId}/thumb` : `/api/files/${fileId}/raw?inline=1`
-}
-
 export interface ModelViewerProps {
-  fileId: string
+  url: string
   format: MeshFormat
   fileSize: number
   filename: string
   /** Shown before load and as the fallback for a file too large to auto-load. */
-  thumbnailFileId?: string | null
-  /** Content version for immutable thumbnail URLs after regeneration. */
-  thumbnailKey?: string | null
+  thumbnail: string | null
   /** From settings. Falls back to the built-in limit when not supplied. */
   maxBytes?: number
   /** Pause rendering while another preview (such as artwork) is displayed. */
   active?: boolean
-  /**
-   * Where to fetch bytes and thumbnails from.
-   *
-   * The share page serves the same files through a token-scoped route, because
-   * an anonymous visitor has no session for the normal one to check.
-   */
-  urlFor?: (fileId: string, kind: 'raw' | 'thumb') => string
   className?: string
 }
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
 export function ModelViewer({
-  fileId,
+  url,
   format,
   fileSize,
   filename,
-  thumbnailFileId,
-  thumbnailKey,
+  thumbnail,
   maxBytes = AUTO_LOAD_LIMIT,
   active = true,
-  urlFor = defaultUrlFor,
   className,
 }: ModelViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -87,59 +71,11 @@ export function ModelViewer({
   const [error, setError] = useState<string | null>(null)
   const [triangles, setTriangles] = useState(0)
   const [dimensions, setDimensions] = useState<string | null>(null)
-  const [visible, setVisible] = useState(false)
   const [showGrid, setShowGrid] = useState(true)
   const [wireframe, setWireframe] = useState(false)
   const [showBounds, setShowBounds] = useState(false)
 
   const tooLarge = fileSize > maxBytes
-
-  /*
-   * Only start work once the viewer is on screen — with a fallback.
-   *
-   * Lazy loading is an optimisation, not a correctness requirement, so it must
-   * never be the reason nothing loads. IntersectionObserver is missing in some
-   * environments and silently never fires in others (embedded webviews, pages
-   * that are not compositing), and the failure mode is a spinner that stays
-   * forever. If no callback has arrived shortly after mount, load anyway.
-   */
-  useEffect(() => {
-    const element = containerRef.current
-    if (!element) return
-
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true)
-      return
-    }
-
-    let settled = false
-    const reveal = () => {
-      if (settled) return
-      settled = true
-      setVisible(true)
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          reveal()
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '200px' },
-    )
-    observer.observe(element)
-
-    const fallback = setTimeout(() => {
-      observer.disconnect()
-      reveal()
-    }, 1500)
-
-    return () => {
-      clearTimeout(fallback)
-      observer.disconnect()
-    }
-  }, [])
 
   const start = useCallback(async () => {
     const canvas = canvasRef.current
@@ -153,10 +89,13 @@ export function ModelViewer({
     const THREE = await import('three')
     const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
 
+    // A different part may have been selected while the viewer code loaded.
+    if (canvasRef.current !== canvas) return
     const worker = new Worker(new URL('../../workers/mesh-loader.worker.ts', import.meta.url), {
       type: 'module',
     })
 
+    cleanupRef.current = () => worker.terminate()
     const finished = new Promise<Extract<MeshLoadResponse, { type: 'loaded' }>>(
       (resolve, reject) => {
         worker.addEventListener('message', (event: MessageEvent<MeshLoadResponse>) => {
@@ -175,7 +114,7 @@ export function ModelViewer({
 
     worker.postMessage({
       type: 'load',
-      url: urlFor(fileId, 'raw'),
+      url,
       format,
     })
 
@@ -189,6 +128,8 @@ export function ModelViewer({
       return
     }
     worker.terminate()
+
+    if (canvasRef.current !== canvas) return
 
     // ---- Scene -------------------------------------------------------------
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -308,7 +249,9 @@ export function ModelViewer({
       bounds.material.dispose()
       // Frees the GPU context. Browsers allow only a handful of them, so
       // leaking one per model page visit breaks the viewer after a few.
+      grid.dispose()
       renderer.dispose()
+      renderer.forceContextLoss()
     }
 
     // Kept on the element so the toggles can reach them without re-rendering.
@@ -317,12 +260,40 @@ export function ModelViewer({
     setTriangles(result.triangleCount)
     setDimensions(formatDimensions(maxX - minX, maxY - minY, maxZ - minZ))
     setPhase('ready')
-  }, [fileId, format, phase, showGrid, showBounds])
+  }, [url, format, phase, showGrid, showBounds])
 
-  // Auto-start once visible, unless the file is large enough to need a decision.
+  // Observe only while eligible for automatic loading. Some embedded webviews
+  // never report intersections, so fall back after a short wait.
   useEffect(() => {
-    if (active && visible && phase === 'idle' && !tooLarge) void start()
-  }, [active, visible, phase, tooLarge, start])
+    const element = containerRef.current
+    if (!element || !active || tooLarge || phase !== 'idle') return
+
+    let observer: IntersectionObserver | undefined
+    let settled = false
+    const reveal = () => {
+      if (settled) return
+      settled = true
+      observer?.disconnect()
+      void start()
+    }
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) reveal()
+        },
+        { rootMargin: '200px' },
+      )
+      observer.observe(element)
+    }
+
+    const fallback = setTimeout(reveal, observer ? 1500 : 0)
+    return () => {
+      settled = true
+      clearTimeout(fallback)
+      observer?.disconnect()
+    }
+  }, [active, phase, tooLarge, start])
 
   useEffect(() => () => cleanupRef.current?.(), [])
 
@@ -362,15 +333,10 @@ export function ModelViewer({
 
       {phase !== 'ready' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-          {thumbnailFileId && (
+          {thumbnail && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={
-                urlFor(thumbnailFileId, 'thumb') +
-                (thumbnailKey
-                  ? `${urlFor(thumbnailFileId, 'thumb').includes('?') ? '&' : '?'}v=${encodeURIComponent(thumbnailKey)}`
-                  : '')
-              }
+              src={thumbnail}
               alt=""
               aria-hidden
               className="absolute inset-0 size-full object-contain p-6 opacity-30"

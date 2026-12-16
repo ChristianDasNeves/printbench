@@ -3,6 +3,7 @@ import { decodeCursor, keysetPage, listMyLikes } from '@pb/api'
 import { listLiked } from '@pb/core'
 import { apiRoute, iso } from '@/lib/api/handler'
 import { modelSummaryView } from '@/lib/api/serialise'
+import { withModelCredits } from '@/lib/api/model-credits'
 
 const likedKey = z.tuple([z.iso.datetime(), z.uuid()])
 
@@ -15,7 +16,10 @@ export const GET = apiRoute(listMyLikes, async ({ db, user, query }) => {
   })
   const page = keysetPage(rows, query.limit, (row) => [iso(row.addedAt), row.id])
   return {
-    data: page.data.map((row) => ({ ...modelSummaryView(row), likedAt: iso(row.addedAt)! })),
+    data: await withModelCredits(
+      db,
+      page.data.map((row) => ({ ...modelSummaryView(row), likedAt: iso(row.addedAt)! })),
+    ),
     nextCursor: page.nextCursor,
   }
 })
