@@ -86,7 +86,9 @@ export async function moveToLibrary(
 
     return {
       ok: true,
-      message: `Moving "${model.name}" to ${destination.name}. ` + 'Its tags, notes and share link come with it.',
+      message:
+        `Moving "${model.name}" to ${destination.name}. ` +
+        'Its tags, notes and share link come with it.',
     }
   } catch (error) {
     if (error instanceof MoveError) return { ok: false, error: error.message }

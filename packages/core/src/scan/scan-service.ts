@@ -550,14 +550,7 @@ async function upsertModel(
     // Files and their source reservation become visible together. A cancelled
     // import cannot expose an unreserved model to an already delivered analyzer.
     return db.transaction((transaction) =>
-      upsertModelRows(
-        transaction,
-        libraryId,
-        model,
-        seenAt,
-        sourceImportId,
-        completeTraversal,
-      ),
+      upsertModelRows(transaction, libraryId, model, seenAt, sourceImportId, completeTraversal),
     )
   }
   return upsertModelRows(db, libraryId, model, seenAt, undefined, completeTraversal)

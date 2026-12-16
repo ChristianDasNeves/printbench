@@ -10,7 +10,14 @@ export async function queueModelMove(
   destination: { id: string; name: string },
   destinationPath: string,
 ) {
-  const result = await reserveModelMove(getDb(), model, source, destination, destinationPath, user.id)
+  const result = await reserveModelMove(
+    getDb(),
+    model,
+    source,
+    destination,
+    destinationPath,
+    user.id,
+  )
   if (!result.ok) return result
   await audit(
     user,
