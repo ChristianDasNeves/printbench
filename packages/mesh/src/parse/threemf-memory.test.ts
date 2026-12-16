@@ -1,10 +1,17 @@
 // @bug 03fff12
 // @contract mesh/threemf-memory
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { MAX_3MF_EXPANDED_BYTES, readThreeMf } from './threemf'
+
+// fflate rejects DEFLATE ratios above 1032:1 before calling our filter.
+// 256 KiB of deterministic, incompressible data makes a 256 MiB claim plausible.
+const largePart = createHash('shake256', { outputLength: 256 * 1024 })
+  .update('3mf')
+  .digest()
 
 /** Change a central-directory length without allocating the claimed bytes. */
 function setExpandedSizes(archive: Uint8Array, sizes: number[]): Uint8Array {
@@ -26,7 +33,7 @@ function setExpandedSizes(archive: Uint8Array, sizes: number[]): Uint8Array {
 
 describe('3MF memory bounds', () => {
   it('refuses an oversized expanded part before inflating it', () => {
-    const zip = zipSync({ '3D/3dmodel.model': strToU8('<model/>') })
+    const zip = zipSync({ '3D/3dmodel.model': largePart })
     expect(() =>
       readThreeMf(setExpandedSizes(zip, [MAX_3MF_EXPANDED_BYTES + 1]), () => {}),
     ).toThrow('expanded geometry and images')
@@ -35,7 +42,7 @@ describe('3MF memory bounds', () => {
   it('budgets the sum of parts, not just each individual entry', () => {
     const zip = zipSync({
       '3D/3dmodel.model': strToU8('<model/>'),
-      'Metadata/thumbnail.png': new Uint8Array(1),
+      'Metadata/thumbnail.png': largePart,
     })
     // The first small entry is real; the second pushes their sum past the cap.
     expect(() => readThreeMf(setExpandedSizes(zip, [8, MAX_3MF_EXPANDED_BYTES]), () => {})).toThrow(
@@ -49,7 +56,7 @@ describe('3MF memory bounds', () => {
     const xml =
       '<model><resources><object id="1"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources><build><item objectid="1"/></build></model>'
     const zip = zipSync({
-      'Metadata/plate.gcode': new Uint8Array(1),
+      'Metadata/plate.gcode': largePart,
       '3D/3dmodel.model': strToU8(xml),
     })
     expect(
