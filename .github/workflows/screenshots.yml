@@ -68,6 +68,14 @@ jobs:
           npm run build -w @pb/web
           npm run screenshots -- --out "$RUNNER_TEMP/after"
 
+      # The whole set, for replacing the images in the docs site.
+      - name: Save every screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/after/
+          retention-days: 14
+
       - name: Capture the base branch
         if: steps.base.outputs.found == 'true'
         env:

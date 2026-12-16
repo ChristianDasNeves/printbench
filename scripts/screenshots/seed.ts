@@ -133,9 +133,15 @@ export async function seed(db: Database, userId: string) {
     ['Print the clips on their side so the layers run around the curve.', 6],
     ['The 8 mm clip is snug on braided cable. Scale it to 105% for those.', 3],
   ] as const
+  // The later note is about a print, as the docs describe.
+  const [printed] = await db
+    .select()
+    .from(schema.printRuns)
+    .where(eq(schema.printRuns.modelId, byName('Cable Clips').id))
   for (const [body, age] of notes) {
     await db.insert(schema.modelNotes).values({
       modelId: byName('Cable Clips').id,
+      printRunId: age === 3 ? printed!.id : null,
       userId,
       body,
       createdAt: daysAgo(age),

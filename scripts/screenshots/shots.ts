@@ -86,7 +86,7 @@ export function shots(models: Record<string, string>): Shot[] {
 
   return [
     { file: 'getting-started/dashboard.png', url: '/' },
-    { file: 'guide/dashboard-full.png', url: '/', height: 1000 },
+    { file: 'guide/dashboard-full.png', url: '/', height: 1500 },
     {
       file: 'guide/command-menu.png',
       url: '/',
@@ -236,7 +236,8 @@ export function shots(models: Record<string, string>): Shot[] {
       },
     },
     { file: 'admin/health.png', url: '/admin/health', height: 900 },
-    { file: 'admin/settings.png', url: '/admin/settings', height: 1150 },
+    // Stops above the Updates card: update checks are off here, and on by default.
+    { file: 'admin/settings.png', url: '/admin/settings', height: 940 },
     { file: 'admin/printers.png', url: '/admin/printers' },
     {
       file: 'admin/printers-add.png',
