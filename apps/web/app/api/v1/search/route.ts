@@ -1,5 +1,6 @@
 import { positionOf, positionPage, searchModels } from '@pb/api'
 import { searchModels as runSearch } from '@pb/core'
+import { withModelCredits } from '@/lib/api/model-credits'
 import { apiRoute } from '@/lib/api/handler'
 import { modelSummaryView } from '@/lib/api/serialise'
 
@@ -18,7 +19,10 @@ export const GET = apiRoute(searchModels, async ({ db, query }) => {
   })
   const page = positionPage(hits, offset, query.limit)
   return {
-    data: page.data.map((hit) => ({ ...modelSummaryView(hit), rank: hit.rank })),
+    data: await withModelCredits(
+      db,
+      page.data.map((hit) => ({ ...modelSummaryView(hit), rank: hit.rank })),
+    ),
     nextCursor: page.nextCursor,
   }
 })

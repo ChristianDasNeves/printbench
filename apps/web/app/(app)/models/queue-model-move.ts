@@ -1,8 +1,7 @@
 import { revalidatePath } from 'next/cache'
-import { assertIndexedPathFree } from '@pb/core'
 import { getDb } from '@pb/db'
-import { getStartedQueue } from '@pb/jobs'
 import { audit } from '@/lib/audit'
+import { reserveModelMove } from '@/lib/model-move'
 
 export async function queueModelMove(
   user: Parameters<typeof audit>[0],
@@ -11,25 +10,8 @@ export async function queueModelMove(
   destination: { id: string; name: string },
   destinationPath: string,
 ) {
-  const queue = await getStartedQueue()
-  const queued = await queue.sendModelMove(
-    {
-      modelId: model.id,
-      sourceLibraryId: source.id,
-      destinationLibraryId: destination.id,
-      ...(destinationPath === model.path ? { indexedPath: destinationPath } : { destinationPath }),
-      requestedBy: user.id,
-      modelName: model.name,
-    },
-    () => assertIndexedPathFree(getDb(), destination.id, destinationPath),
-  )
-  if (queued === 'model_busy')
-    return { ok: false as const, error: 'A move is already queued for this model.' }
-  if (queued === 'path_busy')
-    return {
-      ok: false as const,
-      error: 'Another move is already queued for this destination path.',
-    }
+  const result = await reserveModelMove(getDb(), model, source, destination, destinationPath, user.id)
+  if (!result.ok) return result
   await audit(
     user,
     'model.moved',

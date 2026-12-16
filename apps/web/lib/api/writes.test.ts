@@ -1,10 +1,11 @@
-// @covers API-001 API-002
+// @covers API-001 API-002 MOVE-001
 // @contract api/contracts
 import { randomUUID } from 'node:crypto'
 import { eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApiToken, revokeAnyApiToken } from '@pb/auth/api-tokens'
 import { getDb, schema } from '@pb/db'
+import { POST as moveModel } from '@/app/api/v1/models/[publicId]/move/route'
 import { POST as scanLibrary } from '@/app/api/v1/libraries/[id]/scans/route'
 import { PATCH as patchPrint } from '@/app/api/v1/prints/[id]/route'
 import { POST as logPrint } from '@/app/api/v1/prints/route'
@@ -70,6 +71,7 @@ describe('API writes', { tags: ['integration'] }, () => {
       (await createApiToken(db, { userId, role, name: 'Writes', scopes, expiresAt: null })).token
     tokens.viewer = await mint(viewer, 'viewer', ['queue:write'])
     tokens.member = await mint(member, 'member', ['queue:write', 'print:write'])
+    tokens.editor = await mint(member, 'member', ['model:write'])
     tokens.scanOnly = await mint(admin, 'admin', ['library:scan'])
     tokens.settings = await mint(admin, 'admin', ['settings:read', 'settings:write'])
     tokens.users = await mint(admin, 'admin', ['user:read'])
@@ -86,6 +88,17 @@ describe('API writes', { tags: ['integration'] }, () => {
     await db.delete(schema.libraries).where(eq(schema.libraries.id, library))
     await db.delete(schema.auditEvents).where(inArray(schema.auditEvents.actorId, users))
     await db.delete(schema.user).where(inArray(schema.user.id, users))
+  })
+
+  it('requires model write access and refuses a move back into the same library', async () => {
+    const body = { destinationLibraryId: library }
+    const params = { publicId }
+    const denied = await send(moveModel, 'POST', tokens.member!, body, { params })
+    expect(denied.status).toBe(403)
+    expect(denied.body.code).toBe('insufficient_scope')
+    const refused = await send(moveModel, 'POST', tokens.editor!, body, { params })
+    expect(refused.status).toBe(409)
+    expect(refused.body.detail).toContain('already in that library')
   })
 
   describe('Idempotency-Key', () => {

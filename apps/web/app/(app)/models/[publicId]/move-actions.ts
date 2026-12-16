@@ -1,19 +1,10 @@
 'use server'
 
 import { eq } from 'drizzle-orm'
-import {
-  MoveError,
-  PolicyError,
-  assertCan,
-  assertMoveAllowed,
-  assertMoveLibraries,
-  createStorageAdapter,
-  listUploadTargets,
-  resolveLibraryLocation,
-} from '@pb/core'
-import { MOVE_PATH_LIMIT } from '@pb/jobs'
+import { MoveError, PolicyError, assertCan, listUploadTargets } from '@pb/core'
 import { requireUser } from '@pb/auth'
 import { getDb, schema } from '@pb/db'
+import { locateForMove, prepareModelMove } from '@/lib/model-move'
 import { queueModelMove } from '../queue-model-move'
 
 type Result = { ok: true; message: string } | { ok: false; error: string }
@@ -24,17 +15,6 @@ export interface MoveTarget {
   backend: 'local' | 's3'
   /** A model already sits at the path this one would take. */
   occupied: boolean
-}
-
-async function locate(publicId: string) {
-  const rows = await getDb()
-    .select({ model: schema.models, library: schema.libraries })
-    .from(schema.models)
-    .innerJoin(schema.libraries, eq(schema.libraries.id, schema.models.libraryId))
-    .where(eq(schema.models.publicId, publicId))
-    .limit(1)
-
-  return rows[0]
 }
 
 /**
@@ -55,7 +35,7 @@ export async function listMoveTargets(publicId: string): Promise<MoveTarget[]> {
     return []
   }
 
-  const found = await locate(publicId)
+  const found = await locateForMove(getDb(), publicId)
   if (!found) return []
 
   const db = getDb()
@@ -95,46 +75,18 @@ export async function moveToLibrary(
     const user = await requireUser()
     assertCan({ id: user.id, role: user.role ?? null, banned: user.banned ?? false }, 'model:edit')
 
-    const db = getDb()
-    const found = await locate(publicId)
-    if (!found) return { ok: false, error: 'That model no longer exists.' }
-
-    const destinationRows = await db
-      .select()
-      .from(schema.libraries)
-      .where(eq(schema.libraries.id, destinationLibraryId))
-      .limit(1)
-
-    const destinationRow = destinationRows[0]
-    if (!destinationRow) return { ok: false, error: 'That library no longer exists.' }
-
-    assertMoveLibraries(found.library, destinationRow)
-
-    if (destinationPath && destinationPath.length > MOVE_PATH_LIMIT)
-      return { ok: false, error: 'That destination path is too long.' }
-
-    const checked = await assertMoveAllowed(
-      db,
-      createStorageAdapter(await resolveLibraryLocation(getDb(), found.library)),
-      createStorageAdapter(await resolveLibraryLocation(getDb(), destinationRow)),
-      found.model.id,
-      { destinationPath },
+    const { model, source, destination, path } = await prepareModelMove(
+      getDb(),
+      publicId,
+      destinationLibraryId,
+      destinationPath,
     )
-
-    const result = await queueModelMove(
-      user,
-      found.model,
-      found.library,
-      destinationRow,
-      checked.destinationPath,
-    )
+    const result = await queueModelMove(user, model, source, destination, path)
     if (!result.ok) return result
 
     return {
       ok: true,
-      message:
-        `Moving "${found.model.name}" to ${destinationRow.name}. ` +
-        'Its tags, notes and share link come with it.',
+      message: `Moving "${model.name}" to ${destination.name}. ` + 'Its tags, notes and share link come with it.',
     }
   } catch (error) {
     if (error instanceof MoveError) return { ok: false, error: error.message }
