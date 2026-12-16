@@ -258,12 +258,17 @@ export async function previewLibraryLocation(
       containerCount: grouped.containers.length,
       fileCount: walk.stats.filesSeen,
       warnings,
-      samples: grouped.models.slice(0, 20).map((model) => ({
-        path: model.path,
-        name: model.name,
-        fileCount: model.files.length,
-        isFileModel: model.isFileModel,
-      })),
+      // Sorted before cutting, or which models are shown depends on the order the
+      // filesystem happens to list folders in.
+      samples: [...grouped.models]
+        .sort((a, b) => a.path.localeCompare(b.path, 'en'))
+        .slice(0, 20)
+        .map((model) => ({
+          path: model.path,
+          name: model.name,
+          fileCount: model.files.length,
+          isFileModel: model.isFileModel,
+        })),
     }
   } catch (error) {
     return {
