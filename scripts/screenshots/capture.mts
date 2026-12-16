@@ -6,7 +6,7 @@
  *   DATABASE_URL=<empty, migrated database> npm run screenshots
  *
  * Images are written under the same paths the docs site uses in
- * `docs/public/images`. To add a screen, add an entry to SHOTS.
+ * `docs/public/images`. The screens are listed in shots.ts.
  */
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -17,29 +17,9 @@ import { chromium, type Page } from '@playwright/test'
 import { sql } from 'drizzle-orm'
 import { createDb, schema } from '@pb/db'
 import { updateSettings } from '@pb/core'
-import { createThrowawayAccount } from '../lib/throwaway-account'
-import { NOW, seed } from './seed'
-
-interface Shot {
-  file: string
-  url: string
-  /** Something only the finished page has. */
-  ready: (page: Page) => Promise<unknown>
-}
-
-const heading = (name: string) => (page: Page) =>
-  page.getByRole('heading', { level: 1, name }).waitFor()
-
-const SHOTS: Shot[] = [
-  { file: 'guide/models-grid.png', url: '/models', ready: heading('Models') },
-  { file: 'guide/model-page.png', url: '/models/:cableClips', ready: heading('Cable Clips') },
-  { file: 'guide/search.png', url: '/search?q=vase', ready: heading('Search') },
-  { file: 'guide/queue.png', url: '/queue', ready: heading('Print queue') },
-  { file: 'guide/prints.png', url: '/prints', ready: heading('Print history') },
-  { file: 'guide/collections.png', url: '/collections', ready: heading('Collections') },
-  { file: 'admin/libraries.png', url: '/admin/libraries', ready: heading('Libraries') },
-  { file: 'admin/settings.png', url: '/admin/settings', ready: heading('System settings') },
-]
+import { addFixtures } from './fixtures'
+import { daysAgo, NOW, seed, seedPeople } from './seed'
+import { EMPTY_SHOTS, SETUP_SHOTS, shots, type Shot } from './shots'
 
 const { values } = parseArgs({ options: { out: { type: 'string', default: 'docs-screenshots' } } })
 const out = path.resolve(values.out)
@@ -59,7 +39,8 @@ const env = {
   ...process.env,
   TZ: 'UTC',
   DATA_DIR: path.join(root, 'data'),
-  LIBRARY_ROOTS: root,
+  // The folder picker starts here, so it opens on the sample library's folders.
+  LIBRARY_ROOTS: path.join(root, 'library'),
   MANAGED_LIBRARY_ROOT: path.join(root, 'uploads'),
   BETTER_AUTH_SECRET: 'screenshot-only-secret-at-least-32-characters',
   BETTER_AUTH_URL: origin,
@@ -68,6 +49,9 @@ const env = {
   WORKER_PORT: '3001',
   FILE_DELIVERY: 'node',
   NEXT_TELEMETRY_DISABLED: '1',
+  // Dates rendered on the server follow the process's locale, not the browser's.
+  LANG: 'en_GB.UTF-8',
+  LC_ALL: 'en_GB.UTF-8',
 }
 Object.assign(process.env, env)
 
@@ -75,6 +59,32 @@ const servers: ChildProcess[] = []
 function start(args: string[], cwd = '.') {
   // Each in its own process group, so stopping it also stops what it spawned.
   servers.push(spawn(args[0]!, args.slice(1), { cwd, env, stdio: 'inherit', detached: true }))
+}
+
+async function take(page: Page, shot: Shot) {
+  await page.setViewportSize({ width: 1280, height: shot.height ?? 800 })
+  await page.goto(shot.url)
+  await page.waitForLoadState('networkidle')
+  await shot.act?.(page)
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    const visible = Array.from(document.images).filter(
+      (image) => image.getBoundingClientRect().top < window.innerHeight,
+    )
+    await Promise.all(visible.map((image) => image.decode().catch(() => {})))
+  })
+  // Park the pointer, or whatever was clicked last is drawn hovered.
+  await page.mouse.move(1279, 0)
+  const options = {
+    path: path.join(out, shot.file),
+    animations: 'disabled',
+    caret: 'hide',
+    // "Scan finished" notices from setting the instance up are not part of any screen.
+    style: '[aria-label="Background activity"] { display: none }',
+  } as const
+  if (shot.element) await shot.element(page).screenshot(options)
+  else await page.screenshot(options)
 }
 
 async function stop(server: ChildProcess) {
@@ -128,21 +138,24 @@ try {
   const library = path.join(root, 'library')
   await cp('demo-library', library, { recursive: true })
   await mkdir(env.MANAGED_LIBRARY_ROOT, { recursive: true })
+  await addFixtures(library)
+
+  // Search sets its typo tolerance on one pooled connection, and counts its filters
+  // on whichever are free, so a misspelled search can lose some of them. Setting it
+  // for the whole database, before anything connects, keeps the screenshot stable.
+  await db.execute(sql`DO $$ BEGIN EXECUTE format(
+    'ALTER DATABASE %I SET pg_trgm.word_similarity_threshold = 0.5', current_database()); END $$`)
 
   start(['node', 'node_modules/next/dist/bin/next', 'start', 'apps/web', '--port', '3000'])
   start(['npm', 'run', 'start', '-w', '@pb/worker'])
   await healthy(`${origin}/api/health`)
   await healthy(`${env.WORKER_URL}/health`)
 
-  const email = 'alex@example.test'
   const password = `throwaway-${randomUUID()}`
-  const userId = await createThrowawayAccount(db, { name: 'Alex Morgan', email, password })
-  await db.execute(sql`UPDATE "user" SET role = 'admin' WHERE id = ${userId}`)
   // The update check asks GitHub, so its answer changes with every release.
   await updateSettings(db, { updateChecks: false })
-  await db
-    .insert(schema.libraries)
-    .values({ name: 'Print Library', path: library, writeSidecar: false, createdAt: NOW })
+  // Off by default, and the sharing guide shows it in use.
+  await updateSettings(db, { publicSharing: true })
 
   const context = await browser.newContext({
     baseURL: origin,
@@ -153,48 +166,79 @@ try {
     reducedMotion: 'reduce',
   })
   const page = await context.newPage()
+  page.setDefaultTimeout(20_000)
   await page.clock.setFixedTime(NOW)
+
+  const failed: string[] = []
+  async function capture(list: Shot[]) {
+    for (const shot of list) {
+      // One broken screen should not hide the state of all the others.
+      try {
+        await take(page, shot)
+        console.log(`captured ${shot.file}`)
+      } catch (error) {
+        failed.push(shot.file)
+        console.error(`FAILED ${shot.file}: ${String(error).split('\n').slice(0, 4).join(' ')}`)
+      }
+    }
+  }
+
+  await capture(SETUP_SHOTS)
+
+  const { adminId, email } = await seedPeople(db, password)
   await page.goto('/login')
   await page.locator('input[name="email"]').fill(email)
   await page.locator('input[name="password"]').fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL(`${origin}/`)
 
+  await capture(EMPTY_SHOTS)
+
+  await db
+    .insert(schema.libraries)
+    .values({ name: 'Print Library', path: library, writeSidecar: false, createdAt: NOW })
   await page.goto('/admin/libraries')
   await page.getByRole('button', { name: 'Deep scan', exact: true }).click()
-  await until('the scan and its thumbnails', async () => {
+  // Digests come after the scan, and Library health finds duplicates with them.
+  await until('the scan, thumbnails and digests', async () => {
     const result = await db.execute<{ done: boolean }>(sql`
       SELECT EXISTS (SELECT 1 FROM scan_runs WHERE status = 'succeeded')
         AND NOT EXISTS (SELECT 1 FROM model_files
-                        WHERE previewable AND 'pending' IN (thumb_state, analysis_state)) AS done`)
+                        WHERE previewable AND 'pending' IN (thumb_state, analysis_state))
+        AND NOT EXISTS (SELECT 1 FROM pgboss.job
+                        WHERE name = 'file.digest' AND state IN ('created', 'retry', 'active'))
+        AS done`)
     return result.rows[0]!.done
   })
-  await seed(db, userId)
+  // Somewhere to upload to, which the Upload page needs.
+  await db.insert(schema.libraries).values({
+    name: 'Uploads',
+    kind: 'managed',
+    path: env.MANAGED_LIBRARY_ROOT,
+    allowWrites: true,
+    createdAt: daysAgo(1),
+  })
+  const models = await seed(db, adminId)
 
-  const cableClips = await db.execute<{ public_id: string }>(
-    sql`SELECT public_id FROM models WHERE name = 'Cable Clips'`,
-  )
+  await page.goto('/admin/health')
+  await page.getByRole('button', { name: 'Check again' }).click()
+  await page.waitForTimeout(5_000)
+  // Which copy of a duplicated file gets reported depends on random ids. Always
+  // report the one in the package.
+  await db.execute(sql`
+    UPDATE problems SET model_id = copy.model_id, model_file_id = copy.id
+    FROM model_files reported, model_files copy, models m
+    WHERE problems.kind = 'duplicate_digest' AND reported.id = problems.model_file_id
+      AND copy.digest = reported.digest AND m.id = copy.model_id AND m.path LIKE 'Cosmic Duo/%'`)
+  // Problems found together share a timestamp, which leaves their order to chance.
+  await db.execute(sql`
+    UPDATE problems SET created_at = ${NOW.toISOString()}::timestamptz - make_interval(mins => ranked.position::int)
+    FROM (SELECT p.id, row_number() OVER (ORDER BY m.path, p.kind) AS position
+          FROM problems p LEFT JOIN models m ON m.id = p.model_id) AS ranked
+    WHERE problems.id = ranked.id`)
 
-  for (const shot of SHOTS) {
-    await page.goto(shot.url.replace(':cableClips', cableClips.rows[0]!.public_id))
-    await shot.ready(page)
-    await page.waitForLoadState('networkidle')
-    await page.evaluate(async () => {
-      await document.fonts.ready
-      const visible = Array.from(document.images).filter(
-        (image) => image.getBoundingClientRect().top < window.innerHeight,
-      )
-      await Promise.all(visible.map((image) => image.decode().catch(() => {})))
-    })
-    await page.screenshot({
-      path: path.join(out, shot.file),
-      animations: 'disabled',
-      caret: 'hide',
-      // "Scan finished" notices from setting the instance up are not part of any screen.
-      style: '[aria-label="Background activity"] { display: none }',
-    })
-    console.log(`captured ${shot.file}`)
-  }
+  await capture(shots(models))
+  if (failed.length > 0) throw new Error(`Could not capture: ${failed.join(', ')}`)
 } finally {
   await browser.close()
   await pool.end()

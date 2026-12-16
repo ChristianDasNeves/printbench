@@ -1,0 +1,270 @@
+/// <reference lib="dom" />
+/**
+ * Every screen the docs show. `file` matches the path under the docs site's
+ * `docs/public/images`.
+ *
+ * To add one, add an entry: where to go, and anything to click once there.
+ */
+import type { Locator, Page } from '@playwright/test'
+
+export interface Shot {
+  file: string
+  url: string
+  /** What to do once the page has loaded, to reach the state being shown. */
+  act?: (page: Page) => Promise<unknown>
+  /** The viewport is 1280 wide; most screens are 800 tall. */
+  height?: number
+  /** Photograph one element instead of the viewport. */
+  element?: (page: Page) => Locator
+}
+
+const click = (page: Page, name: string | RegExp) =>
+  page
+    .getByRole('button', { name, exact: typeof name === 'string' })
+    .first()
+    .click()
+
+const see = (page: Page, value: string | RegExp) => page.getByText(value).first().waitFor()
+
+/** Puts a heading or section at the top of the window. */
+const scrollTo = (page: Page, value: RegExp) =>
+  page
+    .getByText(value)
+    .first()
+    .evaluate((element) => {
+      element.scrollIntoView({ block: 'start' })
+      // Leave a margin, so the first line is not cut by the edge of the window.
+      window.scrollBy(0, -24)
+    })
+
+/** Steps through the add-library form, stopping at the named step. */
+async function addLibrary(page: Page, stop: 'where' | 'folder' | 'preview') {
+  await click(page, /^Files I already have/)
+  if (stop === 'where') return
+  await click(page, /^On this server/)
+  await see(page, 'Tabletop')
+  if (stop === 'folder') return
+  await click(page, 'Choose this folder')
+  await click(page, 'Preview what will be indexed')
+  await see(page, /sample of what would be created/i)
+}
+
+/** Taken before anyone has an account. */
+export const SETUP_SHOTS: Shot[] = [{ file: 'getting-started/setup.png', url: '/setup' }]
+
+/** Taken signed in, before there is a library. */
+export const EMPTY_SHOTS: Shot[] = [
+  {
+    file: 'admin/add-library-kind.png',
+    url: '/admin/libraries/new',
+    act: (page) => see(page, 'What is this library for?'),
+  },
+  {
+    file: 'admin/add-library-where.png',
+    url: '/admin/libraries/new',
+    act: (page) => addLibrary(page, 'where'),
+  },
+  {
+    file: 'admin/add-library-folder.png',
+    url: '/admin/libraries/new',
+    act: (page) => addLibrary(page, 'folder'),
+  },
+  {
+    file: 'admin/add-library-preview.png',
+    url: '/admin/libraries/new',
+    height: 1000,
+    act: async (page) => {
+      await addLibrary(page, 'preview')
+      await scrollTo(page, /folders treated as groups/)
+    },
+  },
+]
+
+/** Taken of the full sample instance. `models` maps a model's name to its page. */
+export function shots(models: Record<string, string>): Shot[] {
+  const model = (name: string) => models[name] ?? `/models/missing-${name}`
+
+  return [
+    { file: 'getting-started/dashboard.png', url: '/' },
+    { file: 'guide/dashboard-full.png', url: '/', height: 1000 },
+    {
+      file: 'guide/command-menu.png',
+      url: '/',
+      act: async (page) => {
+        await page.keyboard.press('ControlOrMeta+k')
+        await page.keyboard.type('gear')
+        await see(page, /Search everything for/)
+        // Results arrive after the menu does.
+        await page.locator('.animate-spin').waitFor({ state: 'detached' })
+      },
+    },
+
+    { file: 'guide/models-grid.png', url: '/models' },
+    { file: 'guide/model-page.png', url: model('Cable Clips') },
+    { file: 'guide/model-gallery.png', url: model('Fidget Gear Set'), height: 930 },
+    {
+      file: 'guide/model-viewer.png',
+      url: model('Torus Knot Pendant'),
+      act: async (page) => {
+        await click(page, '3D model')
+        await see(page, /triangles$/)
+      },
+    },
+    { file: 'guide/package.png', url: model('Cosmic Duo') },
+    {
+      file: 'guide/model-collections.png',
+      url: model('Cable Clips'),
+      act: async (page) => {
+        await click(page, 'Collections')
+        await see(page, 'New collection')
+      },
+    },
+    {
+      file: 'guide/model-edit.png',
+      url: model('Drawer Organiser'),
+      act: async (page) => {
+        await click(page, 'Edit')
+        await see(page, 'Licence URL')
+      },
+    },
+    {
+      file: 'guide/model-notes.png',
+      url: model('Cable Clips'),
+      act: (page) => scrollTo(page, /^Notes/),
+    },
+    {
+      file: 'guide/model-print-history.png',
+      url: model('Torus Knot Pendant'),
+      height: 900,
+      act: (page) => scrollTo(page, /^3D models/),
+    },
+    {
+      file: 'guide/print-log-form.png',
+      url: model('Phone Stand'),
+      height: 1400,
+      act: async (page) => {
+        await click(page, 'Log a print')
+        await see(page, 'How did it come out?')
+      },
+      element: (page) => page.locator('form').filter({ hasText: 'How did it come out?' }),
+    },
+    {
+      file: 'guide/queue-model.png',
+      url: model('Chess Pawn'),
+      act: async (page) => {
+        await click(page, 'Add this model to the print queue')
+        await see(page, 'Add to the print queue')
+      },
+    },
+    {
+      file: 'guide/remove-dialog.png',
+      url: model('Heart Keychain'),
+      act: async (page) => {
+        await click(page, 'Remove')
+        await see(page, 'Remove from library')
+      },
+    },
+    {
+      file: 'guide/open-in-slicer.png',
+      url: model('Phone Stand'),
+      act: async (page) => {
+        await click(page, 'Open in slicer')
+        await see(page, 'PrusaSlicer')
+      },
+    },
+    {
+      file: 'guide/share.png',
+      url: model('Spiral Vase'),
+      height: 900,
+      // The seed shares this model, so the link is the same on every run.
+      act: async (page) => {
+        await click(page, 'Shared')
+        await see(page, /can view and download/)
+      },
+    },
+
+    { file: 'guide/search.png', url: '/search?q=vase' },
+    { file: 'guide/search-typo.png', url: '/search?q=vasse' },
+    {
+      file: 'guide/search-filters.png',
+      url: '/search',
+      height: 900,
+      act: async (page) => {
+        await page.getByRole('link', { name: /^desk/ }).click()
+        await page.waitForURL(/tag=/)
+      },
+    },
+
+    { file: 'guide/creators.png', url: '/creators' },
+    { file: 'guide/tags.png', url: '/tags' },
+    { file: 'guide/collections.png', url: '/collections' },
+    { file: 'guide/liked.png', url: '/lists' },
+
+    { file: 'guide/queue.png', url: '/queue' },
+    {
+      file: 'guide/queue-add.png',
+      url: '/queue',
+      act: async (page) => {
+        await click(page, 'Add requests')
+        await page
+          .getByRole('textbox', { name: 'What needs printing' })
+          .fill('Bud Vase x2\n- cable clips x4\n3x heart keychain\nsomething to hold the pens')
+        await see(page, /requests will be added/)
+      },
+    },
+    { file: 'guide/prints.png', url: '/prints' },
+    {
+      file: 'guide/prints-failures.png',
+      url: '/prints',
+      act: async (page) => {
+        await page.getByRole('link', { name: 'Failures', exact: true }).click()
+        await page.waitForURL(/\?/)
+      },
+    },
+
+    { file: 'guide/upload.png', url: '/upload', height: 1000 },
+    { file: 'guide/account.png', url: '/settings' },
+
+    { file: 'admin/libraries.png', url: '/admin/libraries' },
+    {
+      file: 'admin/schedule.png',
+      url: '/admin/libraries',
+      height: 900,
+      act: async (page) => {
+        await click(page, /Manual only/)
+        await see(page, 'Scan this library')
+      },
+    },
+    { file: 'admin/health.png', url: '/admin/health', height: 900 },
+    { file: 'admin/settings.png', url: '/admin/settings', height: 1150 },
+    { file: 'admin/printers.png', url: '/admin/printers' },
+    {
+      file: 'admin/printers-add.png',
+      url: '/admin/printers',
+      act: (page) => click(page, 'Add a printer'),
+    },
+    { file: 'admin/users.png', url: '/admin/users' },
+    {
+      file: 'admin/users-invite.png',
+      url: '/admin/users',
+      height: 900,
+      act: async (page) => {
+        await click(page, 'Invite someone')
+        await click(page, 'Create link')
+        await see(page, 'Unused invitations')
+        // The token is random and the expiry counts from the real date.
+        await page.evaluate(() => {
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            node.textContent = node.textContent!.replace(/\/invite\/.+/, '/invite/f22O5bb_LzDOJH')
+          }
+          for (const line of Array.from(document.querySelectorAll('li p'))) {
+            if (line.textContent!.includes('expires')) {
+              line.textContent = 'Invited by Alex Morgan · expires 15 Dec'
+            }
+          }
+        })
+      },
+    },
+  ]
+}
