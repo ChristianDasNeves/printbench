@@ -46,3 +46,6 @@ apps/web/CLAUDE.md
 web-ext-artifacts/
 test-results/
 playwright-report/
+
+# Output of `npm run screenshots`.
+/docs-screenshots/

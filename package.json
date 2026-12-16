@@ -47,6 +47,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "screenshots": "tsx scripts/screenshots/capture.mts",
     "verify:phase1": "tsx scripts/verify-phase1.mts",
     "auth:schema": "tsx scripts/introspect-auth-schema.mts",
     "auth:reset": "tsx scripts/issue-password-reset.mts",
