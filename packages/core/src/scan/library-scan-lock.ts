@@ -75,6 +75,21 @@ export async function withLibraryScanLock<T>(
   }
 }
 
+/** Hold both ends of a move so a scan queued by the preceding move cannot index half its files. */
+export async function withLibraryScanLocks<T>(
+  db: Database,
+  libraryIds: string[],
+  work: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  for (;;) {
+    signal?.throwIfAborted()
+    const result = await tryWithLibraryScanLocks(db, libraryIds, work, signal)
+    if (result.acquired) return result.value
+    await delay(50, undefined, { signal })
+  }
+}
+
 /**
  * Recover scan history left running after an interrupted process.
  *
@@ -127,4 +142,24 @@ export async function recoverInterruptedScans(db: Database): Promise<number> {
   }
 
   return recovered
+}
+
+/** A contended move gives the worker slot back to the queue after one attempt. */
+export async function tryWithLibraryScanLocks<T>(
+  db: Database,
+  libraryIds: string[],
+  work: () => Promise<T>,
+  signal?: AbortSignal,
+) {
+  const ids = [...new Set(libraryIds)].sort()
+  return db.transaction(async (transaction) => {
+    for (const libraryId of ids) {
+      const locked = await transaction.execute<{ acquired: boolean }>(sql`
+          SELECT pg_try_advisory_xact_lock(hashtextextended(${libraryScanLockKey(libraryId)}, 0)) AS acquired
+        `)
+      if (!locked.rows[0]?.acquired) return { acquired: false as const }
+    }
+    signal?.throwIfAborted()
+    return { acquired: true as const, value: await work() }
+  })
 }
