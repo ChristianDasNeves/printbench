@@ -155,6 +155,14 @@ not block merging. To compare two captures yourself:
 npx tsx scripts/screenshots/compare.mts <before> <after> <report>
 ```
 
+After a release, the `Docs screenshots` workflow captures the released code and
+opens a pull request on `printbench-docs` with the images that differ from the
+ones there. It can also be run by hand from the Actions tab. It needs a GitHub
+App installed on `printbench-docs` only, with read and write access to contents
+and pull requests: its client ID goes in the `DOCS_APP_CLIENT_ID` repository
+variable and a private key in the `DOCS_APP_PRIVATE_KEY` secret. Until the
+variable is set, the workflow captures and compares but opens nothing.
+
 ### The verify scripts
 
 These drive a running dev server end to end, creating throwaway accounts and
