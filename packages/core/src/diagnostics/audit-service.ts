@@ -187,7 +187,10 @@ const DETAIL_MAX = 4000
  * a failure to write it must not turn a save that worked into an error on
  * screen. A write that fails is logged instead.
  */
-export async function recordAudit(db: Database, event: AuditEventInput): Promise<void> {
+export async function recordAudit(
+  db: Pick<Database, 'insert'>,
+  event: AuditEventInput,
+): Promise<void> {
   try {
     await db.insert(schema.auditEvents).values({
       action: event.action,

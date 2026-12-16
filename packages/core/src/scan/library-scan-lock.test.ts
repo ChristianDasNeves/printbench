@@ -1,6 +1,6 @@
 // @covers SCAN-001
 // @contract core/scan-lock
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { createDb } from '@pb/db'
@@ -59,18 +59,7 @@ describe('library scan publication lease', { tags: ['integration'] }, () => {
     const attempted = new Promise<void>((resolve) => {
       tried = resolve
     })
-    const original = second.db.transaction.bind(second.db)
-    const transaction = vi.spyOn(second.db, 'transaction').mockImplementation((callback, config) =>
-      original(async (tx) => {
-        const execute = tx.execute.bind(tx)
-        tx.execute = ((query: Parameters<typeof tx.execute>[0]) =>
-          execute(query).then((result) => {
-            if ((result.rows[0] as { acquired?: boolean } | undefined)?.acquired === false) tried()
-            return result
-          })) as typeof tx.execute
-        return callback(tx)
-      }, config),
-    )
+    second.pool.once('release', tried)
     const active = withLibraryScanLock(first.db, id, async (lease) => {
       entered()
       await held
@@ -83,6 +72,7 @@ describe('library scan publication lease', { tags: ['integration'] }, () => {
       waiting = withLibraryScanLock(second.db, id, async () => 'unexpected', abort.signal)
       const rejected = expect(waiting).rejects.toThrow()
       await attempted
+      expect(second.pool.idleCount).toBe(second.pool.totalCount)
       abort.abort()
       await rejected
       // A waiting lock used try-lock, so its connection is available for an
@@ -97,7 +87,7 @@ describe('library scan publication lease', { tags: ['integration'] }, () => {
       release()
       await active
       await waiting?.catch(() => undefined)
-      transaction.mockRestore()
+      second.pool.off('release', tried)
     }
   })
 })

@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { eq, sql } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { schema } from '@pb/db'
 import type { Database } from '@pb/db'
 
@@ -7,23 +8,27 @@ import type { Database } from '@pb/db'
 export interface LibraryScanLock {
   readonly libraryId: string
 }
-const leases = new WeakMap<LibraryScanLock, Database>()
+export type ScanDb = Omit<Database, '$client'>
+const leases = new WeakMap<LibraryScanLock, { owner: Database; session: ScanDb }>()
 
 function libraryScanLockKey(libraryId: string): string {
   return 'printbench:library-scan:' + libraryId
 }
 
 export function assertLibraryScanLock(lease: LibraryScanLock, db: Database, libraryId: string) {
-  if (lease.libraryId !== libraryId || leases.get(lease) !== db) {
+  const held = leases.get(lease)
+  if (lease.libraryId !== libraryId || held?.owner !== db) {
     throw new Error('A live library scan lock is required')
   }
+  return held.session
 }
 
 /**
  * A scan and publication of imported files share one library-wide mutex across
- * worker processes. The lock connection holds no row changes: normal queries
- * still expose scan/import progress. Try-lock retries release their connection
- * while waiting, so competing scans cannot consume the entire database pool.
+ * worker processes. Use a session lock so individual scan writes can commit
+ * and expose progress, but can never outlive the connection owning the lock.
+ * Try-lock retries release their connection while waiting, so competing scans
+ * cannot consume the entire database pool.
  */
 export async function withLibraryScanLock<T>(
   db: Database,
@@ -33,21 +38,39 @@ export async function withLibraryScanLock<T>(
 ): Promise<T> {
   for (;;) {
     signal?.throwIfAborted()
-    const result = await db.transaction(async (transaction) => {
-      const locked = await transaction.execute<{ acquired: boolean }>(sql`
-        SELECT pg_try_advisory_xact_lock(hashtextextended(${libraryScanLockKey(libraryId)}, 0)) AS acquired
+    const client = await db.$client.connect()
+    const lease = Object.freeze({ libraryId })
+    // A checked-out client can emit errors even while we're waiting on storage.
+    const invalidate = () => {
+      leases.delete(lease)
+    }
+    client.on('error', invalidate)
+    let reusable = false
+    try {
+      const session = drizzle(client, { schema })
+      const key = libraryScanLockKey(libraryId)
+      const locked = await session.execute<{ acquired: boolean }>(sql`
+        SELECT pg_try_advisory_lock(hashtextextended(${key}, 0)) AS acquired
       `)
-      if (!locked.rows[0]?.acquired) return { acquired: false as const }
-      signal?.throwIfAborted()
-      const lease = Object.freeze({ libraryId })
-      leases.set(lease, db)
-      try {
-        return { acquired: true as const, value: await work(lease) }
-      } finally {
-        leases.delete(lease)
+      if (locked.rows[0]?.acquired) {
+        leases.set(lease, { owner: db, session })
+        signal?.throwIfAborted()
+        const result = await work(lease)
+        invalidate()
+        const unlocked = await session.execute<{ released: boolean }>(sql`
+          SELECT pg_advisory_unlock(hashtextextended(${key}, 0)) AS released
+        `)
+        if (!unlocked.rows[0]?.released) throw new Error('Library scan lock lost')
+        reusable = true
+        return result
       }
-    })
-    if (result.acquired) return result.value
+      reusable = true
+    } finally {
+      invalidate()
+      client.off('error', invalidate)
+      // Never return a possibly locked connection to the pool.
+      client.release(!reusable)
+    }
     await delay(50, undefined, { signal })
   }
 }

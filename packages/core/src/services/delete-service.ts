@@ -226,7 +226,10 @@ export async function restoreExclusion(
 }
 
 /** Paths a scan must not recreate, for one library. */
-export async function excludedPaths(db: Database, libraryId: string): Promise<Set<string>> {
+export async function excludedPaths(
+  db: Pick<Database, 'select'>,
+  libraryId: string,
+): Promise<Set<string>> {
   const rows = await db
     .select({ path: schema.modelExclusions.path })
     .from(schema.modelExclusions)
