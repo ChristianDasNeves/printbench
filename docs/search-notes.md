@@ -53,6 +53,6 @@ opens (`packages/db/src/client.ts`). Measured against
 **Known limit:** transpositions defeat trigrams — `dargon` shares only 3 trigrams
 with `dragon`. Lowering the threshold to 0.25 would catch it but admits noise.
 
-If transposition tolerance is wanted in Phase 5, add the `fuzzystrmatch`
+If transposition tolerance is wanted later, add the `fuzzystrmatch`
 extension and apply `levenshtein(query, name) <= 2` as a rescue pass over a
 bounded candidate set for short queries — do not lower the global threshold.

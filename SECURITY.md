@@ -37,15 +37,17 @@ escalating a viewer or member account to admin is in scope.
 
 The areas most worth your attention:
 
-| Area                         | Why it matters                                                                                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Authentication and roles** | Three roles, enforced in `packages/auth` and at every route. A path that skips the guard is a real finding.                                                                                             |
-| **Path confinement**         | `LIBRARY_ROOTS` bounds where an admin may point a library. Anything that reads or writes outside it — traversal in a scan, an upload, a download or a sidecar — is in scope.                            |
-| **Archive extraction**       | Uploaded `.zip` files are extracted server-side with a zip-slip guard on every entry. A way past that guard is in scope.                                                                                |
-| **Signed slicer links**      | Short-lived HMACs naming a single file, fetched by a desktop slicer with none of our cookies. Forgery, extension of lifetime or widening beyond the one file is in scope.                               |
-| **Share tokens**             | A shared link grants exactly one model — not the library and not search. Anything that broadens it, or survives revocation, is in scope.                                                                |
-| **Printer credentials**      | Encrypted at rest with AES-256-GCM keyed from `BETTER_AUTH_SECRET`, because an API key must be replayed to the printer and so cannot be hashed. Recovering them from a database dump alone is in scope. |
-| **File delivery**            | `X-Accel-Redirect` and presigned S3 URLs both hand off bytes outside Node. A way to get a handoff for a file you may not read is in scope.                                                              |
+| Area                         | Why it matters                                                                                                                                                                                                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Authentication and roles** | Three roles, enforced in `packages/auth` and at every route. A path that skips the guard is a real finding.                                                                                                                                                                      |
+| **API tokens**               | Personal access tokens act as the user who made them, narrowed by scopes and never beyond that user's role. A token reaching past its scopes or role, or working after revocation or expiry, is in scope.                                                                        |
+| **Path confinement**         | `LIBRARY_ROOTS` bounds where an admin may point a library. Anything that reads or writes outside it — traversal in a scan, an upload, a download or a sidecar — is in scope.                                                                                                     |
+| **Archive extraction**       | Uploaded `.zip` files are extracted server-side with a zip-slip guard on every entry. A way past that guard is in scope.                                                                                                                                                         |
+| **Signed slicer links**      | Short-lived HMACs naming a single file, fetched by a desktop slicer with none of our cookies. Forgery, extension of lifetime or widening beyond the one file is in scope.                                                                                                        |
+| **Share tokens**             | A shared link grants exactly one model — not the library and not search. Anything that broadens it, or survives revocation, is in scope.                                                                                                                                         |
+| **Stored credentials**       | Printer API keys, S3 secrets, model-site sign-ins, Bambu Cloud tokens and webhook secrets are encrypted at rest with AES-256-GCM keyed from `BETTER_AUTH_SECRET`, because each must be replayed and so cannot be hashed. Recovering them from a database dump alone is in scope. |
+| **Webhooks**                 | A webhook makes the server connect to an address an admin typed. Some addresses (such as cloud metadata services) are always refused, checked on the address DNS returns at send time. Reaching one is in scope. Private networks are allowed unless an admin turns them off.    |
+| **File delivery**            | `X-Accel-Redirect` and presigned S3 URLs both hand off bytes outside Node. A way to get a handoff for a file you may not read is in scope.                                                                                                                                       |
 
 ## What is out of scope
 
@@ -56,7 +58,7 @@ The areas most worth your attention:
 - **Instances exposed to the internet without a reverse proxy or TLS.** The
   deployment guide is explicit about this; running otherwise is a
   misconfiguration rather than a vulnerability.
-- **A weak or reused `BETTER_AUTH_SECRET`.** It keys both sessions and printer
+- **A weak or reused `BETTER_AUTH_SECRET`.** It keys both sessions and stored
   credential encryption, which is exactly why `.env.example` tells you to
   generate it with `openssl rand -base64 32`.
 - Missing hardening headers or rate limits with no demonstrated impact, findings
@@ -68,8 +70,8 @@ The areas most worth your attention:
 Two things matter more than anything else you can configure:
 
 1. **Set `BETTER_AUTH_SECRET` to a real random value and keep it.** Rotating it
-   invalidates every session _and_ makes stored printer credentials
-   undecryptable — you will have to re-enter them.
+   invalidates every session _and_ makes stored credentials (printers, S3,
+   model sites, Bambu Cloud, webhooks) undecryptable — you will have to re-enter them.
 2. **Keep the library mount read-only** unless you specifically want PrintBench
    to own and write to it. The default compose file mounts read-only for a
    reason.

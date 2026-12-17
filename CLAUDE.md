@@ -9,15 +9,22 @@ Full contributor guide: `CONTRIBUTING.md`. Maintainer/branch policy: `docs/maint
 ## Architecture map
 
 ```
-apps/web        Next.js (@pb/web) - UI, auth, thin API layer. app/ has (app), (auth), api, share routes
-apps/worker     Plain Node (@pb/worker) - scanning, thumbnails, uploads, ZIP streaming, backups, watcher
+apps/web        Next.js (@pb/web) - UI, auth, thin API layer. app/ has (app), (auth), api, share routes;
+                the public REST API is app/api/v1
+apps/worker     Plain Node (@pb/worker) - scanning, thumbnails, uploads, ZIP streaming, backups, watcher,
+                webhook delivery, Bambu Cloud monitor
+apps/clipper    Browser extension (@pb/clipper) for Chrome/Edge/Firefox; an ordinary REST API client
+packages/api    Public REST API contracts (zod), OpenAPI generation and breaking-change diff (@pb/api)
 packages/db     Drizzle schema (src/schema/*) and generated migrations (@pb/db)
-packages/core   Framework-free domain logic: storage, library, scan, search, policy, sidecar, import...
+packages/core   Framework-free domain logic: storage, library, scan, search, policy, sidecar, import,
+                webhooks, backup...
 packages/mesh   STL/3MF/OBJ/PLY parsers and deterministic thumbnail rasteriser
 packages/jobs   pg-boss queue wrapper
-packages/auth   better-auth wrapper
+packages/auth   better-auth wrapper, roles and API tokens
 packages/filament-catalog  Bundled Open Filament Database snapshot + normaliser (worker-only)
-scripts/        verify-phase*.mts end-to-end checks, smoke helpers, backup, release metadata
+scripts/        verify-phase*.mts end-to-end checks, smoke (Playwright), screenshots, test-map, agent-guards,
+                backup, release metadata, filament-catalog refresh
+docs/           Contributor/operator notes, release notes (docs/releases), OpenAPI spec (docs/api)
 docker/         Dockerfile, nginx, entrypoints (compose files live at the repo root)
 reference/      AGPL material, gitignored: NEVER lint, import, build or ship it
 ```
@@ -42,6 +49,8 @@ npm run build                      # run too when touching build-affecting code
 npm run format                     # Prettier (no semicolons, single quotes, width 100)
 npm run db:generate                # regenerate migration after editing the Drizzle schema
 npm run api:openapi                # refresh docs/api/openapi.json after changing an API contract
+npm run build:clipper              # browser extension packages in apps/clipper/dist
+npm run screenshots                # docs screenshots; needs a web build and an empty DB (CONTRIBUTING.md)
 ```
 
 - `npm test`, `test:integration`, `test:watch` and `check` fail at startup without `DATABASE_URL`. A git
@@ -68,7 +77,8 @@ npm run api:openapi                # refresh docs/api/openapi.json after changin
 - **New domain logic goes in `packages/`, not in a route handler.** If a rule about what a library _is_
   lives in `apps/web`, the worker cannot enforce it.
 - **Next.js here is not the version you know.** Before writing web code, read the relevant guide in
-  `node_modules/next/dist/docs/` (see `apps/web/AGENTS.md`).
+  `node_modules/next/dist/docs/` (see `apps/web/AGENTS.md`, which Next writes on `npm run dev` or a
+  build and git ignores).
 
 ## Invariants - do not "simplify" these away
 
@@ -134,4 +144,7 @@ real checkpoint, not to get past the hook.
 ## More detail
 
 `docs/deployment.md`, `docs/s3-storage.md`, `docs/model-imports.md`, `docs/model-packages.md`,
-`docs/worker-memory.md`, `docs/filament-catalog.md` (bundled offline filament data; refreshed per release). User-facing docs live at https://docs.printbench.app (separate repo).
+`docs/worker-memory.md`, `docs/filament-catalog.md` (bundled offline filament data; refreshed per release),
+`docs/testing.md`, `docs/search-notes.md`. `docs/plans/public-rest-api.md` is the design record for the
+REST API; the contract itself is `docs/api/openapi.json`, checked against `openapi.baseline.json`.
+User-facing docs live at https://docs.printbench.app (the `printbench-docs` repo).

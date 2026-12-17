@@ -14,9 +14,13 @@ npm run db:migrate
 npm run dev          # web on :3000, worker alongside
 ```
 
+`npm run dev:web` and `npm run dev:worker` start one process each, and
+`npm run db:down` stops the database container (its data volume is kept).
+
 Use Node 24 (see `.nvmrc`), the version CI tests, and Docker for the database.
 The package engine declares Node 22 as the minimum, but CI currently verifies
-Node 24 only.
+Node 24 only. The Docker image runs Node 26 (`docker/Dockerfile`): CI's `docker`
+job builds it, but the test suites do not run on it.
 
 ## Running the checks
 
@@ -141,8 +145,9 @@ npm run build -w @pb/web
 DATABASE_URL=postgres://... npm run screenshots
 ```
 
-To cover another screen, add it to `scripts/screenshots/shots.ts`, and any data
-it needs to `seed.ts` or `fixtures.ts`. Two runs of the same code can differ in a
+Pass `-- --out <dir>` to write somewhere else. To cover another screen, add it
+to `scripts/screenshots/shots.ts`, and any data it needs to `seed.ts` or
+`fixtures.ts`. Two runs of the same code can differ in a
 few anti-aliased pixels, which the comparison ignores.
 
 On a pull request that touches the app, the `Screenshots` workflow captures both
@@ -174,6 +179,7 @@ Use the phase scripts to check changes to their individual surfaces:
 npm run dev          # in another terminal, for everything past phase 1
 npm run verify:phase1   # auth and role guards
 npm run verify:phase2   # scan pipeline and safety guards
+npm run verify:phase2:ui  # a real scan on the dev server's queue, then the pages it renders
 npm run verify:phase3   # mesh parsing, rendering and serving
 npm run verify:phase4   # downloads, HTTP Range and ZIP archives
 npm run verify:phase5   # search, facets and the command palette
@@ -181,7 +187,12 @@ npm run verify:phase6   # uploads, editing and the restore drill
 npm run verify:phase7   # print history, slicer links and a stubbed printer
 npm run verify:phase8   # health, settings, schedules, sharing and prune
 npm run verify:phase9   # print queue, roles and auto-linking
+npx tsx scripts/verify-model-imports.mts  # a resumable upload's metadata, thumbnail, search and sidecar
 ```
+
+`npm run verify:s3` checks the S3 backend against a real bucket. Start the local
+one with `docker compose -f docker-compose.dev.yml --profile s3 up -d` first;
+[docs/s3-storage.md](https://github.com/PrintBench/printbench/blob/main/docs/s3-storage.md#verifying-a-bucket-works) has the details.
 
 Several phase verification scripts start their own job queue. That means it can pass while
 the same flow is broken in the browser, because the web process has a queue of
@@ -190,14 +201,23 @@ its own — if you are changing anything queue-shaped, check the UI too.
 ## How the code is laid out
 
 ```
-apps/web       Next.js — UI, auth, thin API layer
-apps/worker    Plain Node — scanning, thumbnails, uploads, ZIP streaming
-packages/db    Drizzle schema and migrations
-packages/core  Domain logic: storage, grouping, search, policy
-packages/mesh  STL/3MF/OBJ/PLY parsers and the thumbnail rasteriser
-packages/jobs  pg-boss wrapper
-packages/auth  better-auth wrapper
+apps/web                   Next.js — UI, auth, thin API layer and the REST API (/api/v1)
+apps/worker                Plain Node — scanning, thumbnails, uploads, ZIP streaming, backups, webhooks
+apps/clipper               The browser extension, an ordinary REST API client
+packages/api               REST API contracts and the generated OpenAPI document
+packages/db                Drizzle schema and migrations
+packages/core              Domain logic: storage, grouping, search, policy, imports, webhooks
+packages/mesh              STL/3MF/OBJ/PLY parsers and the thumbnail rasteriser
+packages/jobs              pg-boss wrapper
+packages/auth              better-auth wrapper, roles and API tokens
+packages/filament-catalog  The bundled filament catalogue (see docs/filament-catalog.md)
 ```
+
+Changing a REST API contract means running `npm run api:openapi` and committing
+the updated `docs/api/openapi.json`. The tests in
+`packages/api/src/contracts.test.ts` fail when that file is out of date, or when
+it would break clients of `docs/api/openapi.baseline.json`, the document the last
+release promised.
 
 Domain logic lives in the framework-free packages so that both processes can
 import it and the web shell stays replaceable. **New domain logic belongs in
@@ -225,6 +245,16 @@ up in `apps/web`, the worker cannot enforce it.
 
 - Keep a pull request to one subject. A drive-by fix in an unrelated file is
   genuinely welcome, just not in the same PR.
+- Name branches `<type>/<slug>`, where type is `feat`, `fix`, `chore`, `docs`,
+  `refactor`, `test`, `ci`, `perf` or `build` and the slug is lowercase words
+  joined by hyphens (`fix/scan-abort-on-empty-mount`). The `branch-name` check
+  enforces this for branches in this repository; forks are not checked.
+- **Documentation is part of the change.** User-facing pages live in
+  [printbench-docs](https://github.com/PrintBench/printbench-docs): update the
+  pages that describe what you changed, including new settings and environment
+  variables, in a companion PR, and name it under "Documentation impact" in the
+  PR template (or say why none is needed). A new screen also needs an entry in
+  `scripts/screenshots/shots.ts`.
 - Explain **why** in the commit message. The codebase's comments are written
   that way and it is the convention worth keeping.
 - Behaviour someone relies on comes with a test; not every change needs one.

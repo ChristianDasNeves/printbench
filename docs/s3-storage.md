@@ -11,7 +11,7 @@ What _does_ need setting up is on the storage side: a bucket, a key pair scoped
 to it, and — if you want the in-page 3D viewer to work — a CORS rule. That is
 what this page covers.
 
-S3 is set up in two parts. A **connection** (Admin → Storage) holds a bucket and
+S3 is set up in two parts. A **connection** (Manage → Storage) holds a bucket and
 the key that reaches it, and is entered once. Each **library** then picks a
 connection and a prefix within its bucket. One installation can index a NAS
 mount, a local folder and several buckets at once, and the rest of the app is
@@ -115,7 +115,7 @@ hand over your bucket. Two consequences:
 - `BETTER_AUTH_SECRET` must be set before you add an S3 connection.
 - **Rotating `BETTER_AUTH_SECRET` makes every stored key undecryptable.** The
   libraries on that connection then fall back to the SDK credential chain and
-  typically start failing with a permissions error. Admin → Storage flags the
+  typically start failing with a permissions error. Manage → Storage flags the
   connection so you know to re-enter the secret. See
   [Rotating or fixing credentials](#rotating-or-fixing-credentials).
 
@@ -159,7 +159,7 @@ takes the identical JSON under the bucket's settings.
 
 ## Step 4 — add the connection
 
-**Admin → Storage → Add an S3 connection**:
+**Manage → Storage → Add an S3 connection**:
 
 | Field                 | Notes                                                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -176,7 +176,7 @@ connection with a key that can list the bucket, or with server credentials.
 
 ## Step 5 — add the library
 
-**Admin → Libraries → Add library** (or **Add library** on the connection's row
+**Manage → Libraries → Add library** (or **Add library** on the connection's row
 under Storage), then three questions:
 
 1. **Which kind** — files you already have (indexed, never modified) or somewhere
@@ -322,7 +322,7 @@ Point it at any other endpoint with `VERIFY_S3_ENDPOINT`, `VERIFY_S3_BUCKET`,
 
 ## Rotating or fixing credentials
 
-Edit the connection under **Admin → Storage**. Every library on it uses the new
+Edit the connection under **Manage → Storage**. Every library on it uses the new
 settings from its next request or job; nothing needs restarting. Before saving,
 the new settings are checked against every library on the connection at its own
 prefix, and nothing is saved if any of them cannot be read.

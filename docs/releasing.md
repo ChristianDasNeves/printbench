@@ -122,6 +122,10 @@ oci://ghcr.io/printbench/printbench:<version> --repo PrintBench/printbench` and
 - Smoke-test the released `compose.yaml` on a disposable instance with a fresh
   Docker configuration so the test exercises anonymous pulls. Follow the normal
   backup and upgrade guidance for real deployments.
+- Review the `printbench-docs` pull request that the `Docs screenshots` workflow
+  opens after a successful release with the screenshots that changed. If none
+  appears, check that run: without the `DOCS_APP_CLIENT_ID` variable it captures
+  and compares but opens nothing (see `docs/maintaining.md`, "Automation").
 
 ## Recovering from a failed run
 
