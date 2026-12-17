@@ -1,6 +1,12 @@
 # Plan: a public REST API for PrintBench (v1)
 
-Status: **draft for review** · Written 2026-12-08 · Branch: none yet
+Status: **implemented** in v0.12.0 · Written 2026-12-08
+
+This is the design record, kept for its reasoning. The code and
+[`docs/api/openapi.json`](../api/openapi.json) are the contract, and the user
+documentation is at <https://docs.printbench.app/api/>. Where this plan and the
+code disagree, the code is right. The admin pages it calls "Admin → API" and
+"Admin → Webhooks" are under **Manage** in the app.
 
 PrintBench today has one narrow machine API: the browser clipper (`/api/v1/clipper/*`, `pb_clip_` tokens,
 upload-only). This plan replaces it with a general, documented REST API that any vendor (slicers, Home
