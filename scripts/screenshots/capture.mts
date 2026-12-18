@@ -18,8 +18,8 @@ import { sql } from 'drizzle-orm'
 import { createDb, schema } from '@pb/db'
 import { updateSettings } from '@pb/core'
 import { addFixtures } from './fixtures'
-import { daysAgo, NOW, seed, seedPeople } from './seed'
-import { EMPTY_SHOTS, SETUP_SHOTS, shots, type Shot } from './shots'
+import { daysAgo, NOW, seed, seedCameras, seedPeople } from './seed'
+import { cameraShots, EMPTY_SHOTS, SETUP_SHOTS, shots, type Shot } from './shots'
 
 const { values } = parseArgs({ options: { out: { type: 'string', default: 'docs-screenshots' } } })
 const out = path.resolve(values.out)
@@ -232,6 +232,11 @@ try {
     WHERE problems.id = ranked.id`)
 
   await capture(shots(models))
+
+  // The camera screens last, with the worker stopped: see seedCameras.
+  await stop(servers[1]!)
+  await seedCameras(db, new Date())
+  await capture(cameraShots(models))
   if (failed.length > 0) throw new Error(`Could not capture: ${failed.join(', ')}`)
 } finally {
   await browser.close()

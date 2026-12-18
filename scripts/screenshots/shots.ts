@@ -269,3 +269,52 @@ export function shots(models: Record<string, string>): Shot[] {
     },
   ]
 }
+
+/** The model page's print history at the top of the window; the sidebar has a link of the same name. */
+const historyToTop = (page: Page) =>
+  page.getByRole('heading', { name: 'Print history', exact: true }).evaluate((element) => {
+    element.scrollIntoView({ block: 'start' })
+    window.scrollBy(0, -24)
+  })
+
+/**
+ * Blink cameras beside Bambu prints. Taken last, once the worker has stopped
+ * and seedCameras has run, so nothing tries to reach Bambu or Blink.
+ */
+export function cameraShots(models: Record<string, string>): Shot[] {
+  const model = (name: string) => models[name] ?? `/models/missing-${name}`
+  return [
+    {
+      file: 'admin/printers-blink.png',
+      url: '/admin/printers',
+      height: 1100,
+      element: (page) => page.locator('#blink-cameras'),
+      act: (page) => see(page, 'Printer cam'),
+    },
+    {
+      file: 'guide/dashboard-camera.png',
+      url: '/',
+      element: (page) => page.locator('section[aria-labelledby="printer-status-heading"]'),
+      act: (page) => page.getByAltText('Camera picture of Bambu P1S').waitFor(),
+    },
+    {
+      file: 'guide/print-history-camera.png',
+      url: model('Torus Knot Pendant'),
+      height: 1000,
+      act: async (page) => {
+        await see(page, /7 camera pictures/)
+        await historyToTop(page)
+      },
+    },
+    {
+      file: 'guide/log-print-camera.png',
+      url: model('Cable Clips'),
+      height: 1000,
+      act: async (page) => {
+        await click(page, 'Log a print')
+        await see(page, /job’s name matches/)
+        await historyToTop(page)
+      },
+    },
+  ]
+}
