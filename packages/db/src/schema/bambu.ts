@@ -40,6 +40,8 @@ export const bambuCloudStatus = pgTable('bambu_cloud_status', {
   snapshot: jsonb('snapshot').$type<{
     state: 'idle' | 'preparing' | 'printing' | 'paused' | 'finished' | 'failed' | 'unknown'
     jobName: string | null
+    /** Bambu's job or subtask id, which tells one print of a file from the next. Absent in older rows. */
+    jobId?: string | null
     progress: number | null
     minutesRemaining: number | null
   }>(),

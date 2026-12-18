@@ -63,6 +63,11 @@ export interface Settings {
    * metadata addresses are refused either way.
    */
   webhookAllowPrivateNetworks: boolean
+  /**
+   * Days camera pictures from a print job are kept when nobody attaches the job
+   * to a logged print. Pictures attached to a print stay with it.
+   */
+  cameraSnapshotRetentionDays: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -81,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiTokenAllowNonExpiring: false,
   apiRequestsPerMinute: 600,
   webhookAllowPrivateNetworks: true,
+  cameraSnapshotRetentionDays: 14,
 }
 
 export class SettingsValidationError extends Error {
@@ -169,6 +175,15 @@ export function validate<K extends keyof Settings>(key: K, value: unknown): Sett
       return Math.round(days) as Settings[K]
     }
 
+    case 'cameraSnapshotRetentionDays': {
+      const days = Number(value)
+      if (!Number.isFinite(days) || days < 1 || days > 365) {
+        throw new SettingsValidationError(
+          'Keep unattached camera pictures for between 1 and 365 days.',
+        )
+      }
+      return Math.round(days) as Settings[K]
+    }
     case 'viewerMaxBytes': {
       const bytes = Number(value)
       if (!Number.isFinite(bytes) || bytes < 1024 * 1024) {

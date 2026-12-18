@@ -82,6 +82,8 @@ const settingsFields = {
   apiRequestsPerMinute: z.number().int().min(10).max(100_000),
   /** Whether webhooks may go to private network addresses. Metadata addresses never may. */
   webhookAllowPrivateNetworks: z.boolean(),
+  /** Days camera pictures are kept when their print job is not attached to a logged print. */
+  cameraSnapshotRetentionDays: z.number().int().min(1).max(365),
 }
 
 export const settingsSchema = z.object(settingsFields).meta({ id: 'Settings' })

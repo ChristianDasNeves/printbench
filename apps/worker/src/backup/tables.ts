@@ -74,6 +74,7 @@ export const SECRET_COLUMNS = [
   { table: 's3_connections', column: 'secret_access_key', key: 'id' },
   { table: 'print_hosts', column: 'credentials', key: 'id' },
   { table: 'bambu_cloud_connection', column: 'credentials', key: 'id' },
+  { table: 'blink_connection', column: 'credentials', key: 'id' },
   { table: 'provider_credentials', column: 'makerworld_cookie_encrypted', key: 'user_id' },
   { table: 'provider_credentials', column: 'thingiverse_token_encrypted', key: 'user_id' },
 ] as const

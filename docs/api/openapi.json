@@ -6394,7 +6394,8 @@
                   "apiTokenMaxLifetimeDays": { "type": "integer", "minimum": 0, "maximum": 3650 },
                   "apiTokenAllowNonExpiring": { "type": "boolean" },
                   "apiRequestsPerMinute": { "type": "integer", "minimum": 10, "maximum": 100000 },
-                  "webhookAllowPrivateNetworks": { "type": "boolean" }
+                  "webhookAllowPrivateNetworks": { "type": "boolean" },
+                  "cameraSnapshotRetentionDays": { "type": "integer", "minimum": 1, "maximum": 365 }
                 }
               }
             }
@@ -6486,7 +6487,8 @@
                 "apiTokenMaxLifetimeDays",
                 "apiTokenAllowNonExpiring",
                 "apiRequestsPerMinute",
-                "webhookAllowPrivateNetworks"
+                "webhookAllowPrivateNetworks",
+                "cameraSnapshotRetentionDays"
               ]
             }
           }
@@ -9525,7 +9527,8 @@
           "apiTokenMaxLifetimeDays": { "type": "integer", "minimum": 0, "maximum": 3650 },
           "apiTokenAllowNonExpiring": { "type": "boolean" },
           "apiRequestsPerMinute": { "type": "integer", "minimum": 10, "maximum": 100000 },
-          "webhookAllowPrivateNetworks": { "type": "boolean" }
+          "webhookAllowPrivateNetworks": { "type": "boolean" },
+          "cameraSnapshotRetentionDays": { "type": "integer", "minimum": 1, "maximum": 365 }
         },
         "required": [
           "siteName",
@@ -9541,7 +9544,8 @@
           "apiTokenMaxLifetimeDays",
           "apiTokenAllowNonExpiring",
           "apiRequestsPerMinute",
-          "webhookAllowPrivateNetworks"
+          "webhookAllowPrivateNetworks",
+          "cameraSnapshotRetentionDays"
         ]
       },
       "HealthProblem": {

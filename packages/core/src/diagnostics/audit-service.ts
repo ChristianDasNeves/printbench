@@ -96,6 +96,8 @@ export const AUDIT_ACTIONS = {
   'printer.deleted': 'Removed a printer',
   'printer.monitoring_connected': 'Connected Bambu Cloud',
   'printer.monitoring_disconnected': 'Disconnected Bambu Cloud',
+  'printer.camera_connected': 'Connected Blink cameras',
+  'printer.camera_disconnected': 'Disconnected Blink cameras',
 
   'settings.updated': 'Changed settings',
   'settings.reset': 'Reset a setting',
