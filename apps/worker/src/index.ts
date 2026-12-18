@@ -32,6 +32,7 @@ import { activeWatchCount, startWatchReconciler } from './watch/watcher'
 import { startWebhookSender } from './webhooks/sender'
 import { createDemoScheduler } from './demo/schedule'
 import { startBambuMonitor } from './bambu/monitor'
+import { startBlinkMonitor } from './blink/monitor'
 
 // Must run before anything reads DATABASE_URL.
 loadRootEnv()
@@ -222,6 +223,7 @@ async function startWork(): Promise<void> {
   stopWatching = startWatchReconciler()
   if (!isDemoMode() && process.env.DATABASE_URL) {
     stopBambu = startBambuMonitor(db, process.env.DATABASE_URL)
+    stopBlink = startBlinkMonitor(db, process.env.DATABASE_URL)
   }
   console.log('[worker] watch reconciler started, sweeping every 60s')
 
@@ -242,6 +244,8 @@ async function startWork(): Promise<void> {
 async function pauseWork(): Promise<void> {
   await stopBambu?.()
   stopBambu = undefined
+  await stopBlink?.()
+  stopBlink = undefined
   await stopWatching?.()
   stopWatching = undefined
   await stopWebhooks?.()
@@ -303,6 +307,7 @@ let shuttingDown = false
 let stopWatching: (() => Promise<void>) | undefined
 let stopWebhooks: (() => Promise<void>) | undefined
 let stopBambu: (() => Promise<void>) | undefined
+let stopBlink: (() => Promise<void>) | undefined
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return
   shuttingDown = true
@@ -317,6 +322,7 @@ async function shutdown(signal: string): Promise<void> {
   try {
     console.log(`[worker] closing ${activeWatchCount()} filesystem watcher(s)`)
     await stopBambu?.()
+    await stopBlink?.()
     await stopWebhooks?.()
     await logs.retire()
     await stopWatching?.()
