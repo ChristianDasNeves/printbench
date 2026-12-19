@@ -1,0 +1,89 @@
+# Greets someone on their first issue and on their first pull request, with
+# what they need to know next. A first PR gets its own welcome even after earlier
+# issues, because opening a PR is where the branch, test and docs rules start to
+# matter.
+name: Welcome new contributors
+
+# pull_request_target, not pull_request: a PR from a fork gets a read-only token
+# under pull_request and could not be commented on. This is safe here only because
+# the job never checks out or runs the PR's code; it reads the author's history from
+# the API. Do not add a checkout step to this workflow.
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  welcome:
+    # Maintainers and bots need no welcome.
+    if: >-
+      github.repository == 'PrintBench/printbench' &&
+      (github.event.issue.user.type || github.event.pull_request.user.type) == 'User' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
+        github.event.issue.author_association || github.event.pull_request.author_association)
+    permissions:
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comment on a first issue or pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Passed through the environment: the author's login is untrusted text and
+          # must never be expanded into the script itself.
+          AUTHOR: ${{ github.event.issue.user.login || github.event.pull_request.user.login }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          KIND: ${{ github.event_name == 'issues' && 'issue' || 'pr' }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          # The issues endpoint lists pull requests too; keep only the kind just
+          # opened. The search API is not used because it can lag behind a new item,
+          # and sed rather than head reads to the end so pipefail cannot trip on SIGPIPE.
+          if [[ "$KIND" == pr ]]; then
+            filter='select(.pull_request != null)'
+          else
+            filter='select(.pull_request == null)'
+          fi
+          earlier=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/issues?creator=$AUTHOR&state=all&per_page=100" \
+            --jq ".[] | $filter | select(.number != $NUMBER) | .number" | sed -n 1p)
+          if [[ -n "$earlier" ]]; then
+            echo "@$AUTHOR has opened an earlier $KIND here (#$earlier); no welcome needed."
+            exit 0
+          fi
+
+          blob="$REPO_URL/blob/main"
+          if [[ "$KIND" == pr ]]; then
+            cat > body.md <<EOF
+          Thanks for your first pull request to PrintBench, @$AUTHOR! 🎉
+
+          A few things that help it along:
+
+          - **CI waits for a maintainer.** CI on a pull request from a fork runs only after a maintainer approves it, so a pending or waiting status is expected.
+          - **Read [CONTRIBUTING.md]($blob/CONTRIBUTING.md)** for setup and the checks to run locally (\`npm run check\` is what CI runs, minus the build and smoke tests).
+          - **Tests:** behaviour someone relies on comes with a test, but not every change needs one. [docs/testing.md]($blob/docs/testing.md) explains how to tell.
+          - **Documentation is part of the change.** If you changed something a user sees or does, update the matching pages in [printbench-docs](https://github.com/PrintBench/printbench-docs) and fill in "Documentation impact" in the PR description (or say why none is needed).
+          - **Keep the PR to one subject.** Unrelated fixes are welcome in a PR of their own.
+
+          By opening this PR you agree that your contribution is licensed under the [AGPL-3.0]($blob/LICENSE). A maintainer will review it as soon as they can.
+          EOF
+          else
+            cat > body.md <<EOF
+          Thanks for opening your first issue on PrintBench, @$AUTHOR! 👋
+
+          A maintainer will look at it soon. In the meantime:
+
+          - If we ask for more details, the issue is labelled \`needs information\` and closes after a while without a reply, so please check back.
+          - Setup and deployment questions are often answered at [docs.printbench.app](https://docs.printbench.app); [SUPPORT.md]($blob/SUPPORT.md) lists where to ask what.
+          - Want to help fix something? Issues labelled [\`good first issue\`]($REPO_URL/labels/good%20first%20issue) are a good start: comment \`/assign-me\` to claim one, and see [CONTRIBUTING.md]($blob/CONTRIBUTING.md) to get set up.
+          - **Security vulnerabilities do not belong here.** Please report them privately as described in [SECURITY.md]($blob/SECURITY.md).
+
+          Please keep to the [Code of Conduct]($blob/CODE_OF_CONDUCT.md) in issues and pull requests.
+          EOF
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F body=@body.md --silent
