@@ -9,8 +9,6 @@
   },
   "include": [
     "playwright.config.ts",
-    "promo/**/*.ts",
-    "promo/**/*.mts",
     "scripts/agent-guards/**/*.mts",
     "scripts/screenshots/**/*.ts",
     "scripts/screenshots/**/*.mts",

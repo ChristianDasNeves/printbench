@@ -111,22 +111,6 @@ export default tseslint.config(
   },
 
   {
-    // Promo videos: plain JS pages rendered in a browser, and the Node scripts that
-    // drive them. Not TypeScript, so the compiler cannot vouch for these names.
-    files: ['promo/**/*.{js,mjs}', 'screenshots/intro-video/**/*.{js,mjs}'],
-    languageOptions: {
-      globals: Object.fromEntries(
-        [
-          ...['window', 'document', 'location', 'navigator', 'performance', 'fetch', 'URL'],
-          ...['URLSearchParams', 'requestAnimationFrame', 'getComputedStyle'],
-          ...['process', 'Buffer', 'console'],
-        ].map((name) => [name, 'readonly']),
-      ),
-    },
-    rules: { 'no-console': 'off' },
-  },
-
-  {
     files: ['**/*.test.ts', '**/*.test.tsx', '**/__fixtures__/**'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',

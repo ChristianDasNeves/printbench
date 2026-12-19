@@ -1,11 +1,13 @@
 /// <reference lib="dom" />
 /**
- * Starts the sample instance that the documentation screenshots and the promo
- * footage are both taken of: a production build of web and worker, the demo
- * library scanned, and the people, prints and queue from seed.ts.
+ * Starts the sample instance the documentation screenshots are taken of: a
+ * production build of web and worker, the demo library scanned, and the people,
+ * prints, spools and printer from seed.ts.
  *
- * Shared, so the docs and the promo reels show the same library and a change to
- * the seed reaches both.
+ * The maintainers' promo footage recorder (kept outside this repo) imports
+ * startSampleInstance and origin from here and NOW from seed.ts, so its videos
+ * show the same library as the docs. It runs from the repo root, like
+ * `npm run screenshots`.
  */
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
