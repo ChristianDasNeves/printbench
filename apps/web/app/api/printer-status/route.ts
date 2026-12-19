@@ -1,6 +1,7 @@
 import { getSessionUser } from '@pb/auth'
 import { can } from '@pb/core'
 import { readBambuDashboard } from '@pb/core/bambu-monitor'
+import { readCameraDashboard } from '@pb/core/camera-pictures'
 import { getDb } from '@pb/db'
 
 const headers = { 'cache-control': 'private, no-store' }
@@ -12,7 +13,9 @@ export async function GET(): Promise<Response> {
     return Response.json({ error: 'Not permitted' }, { status: 403, headers })
   }
   try {
-    return Response.json({ printers: await readBambuDashboard(getDb()) }, { headers })
+    const db = getDb()
+    const [printers, cameras] = await Promise.all([readBambuDashboard(db), readCameraDashboard(db)])
+    return Response.json({ printers, cameras }, { headers })
   } catch {
     return Response.json({ error: 'Printer status is unavailable' }, { status: 503, headers })
   }

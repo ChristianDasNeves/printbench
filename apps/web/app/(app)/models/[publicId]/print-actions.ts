@@ -23,10 +23,16 @@ import {
   type SlicerSettingsResult,
 } from '@pb/core'
 import { requireUser } from '@pb/auth'
+import {
+  attachCameraJob,
+  cameraPictureModel,
+  saveCameraPictureToPhotos,
+} from '@pb/core/camera-pictures'
+import { PhotoValidationError } from '@pb/core'
 import { audit } from '@/lib/audit'
 import { getDb } from '@pb/db'
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true } | { ok: false; error: string; saved?: boolean }
 
 /** What the log-a-print form sends; see PrintInput in core. */
 export type PrintFormInput = PrintInput
@@ -42,7 +48,11 @@ async function modelTarget(publicId: string) {
   return { type: 'model', id: publicId, label: await modelNameByPublicId(getDb(), publicId) }
 }
 
-export async function recordPrint(publicId: string, input: PrintFormInput): Promise<Result> {
+export async function recordPrint(
+  publicId: string,
+  input: PrintFormInput,
+  cameraJobId?: string | null,
+): Promise<Result> {
   try {
     const user = await requireUser()
     assertCan({ id: user.id, role: user.role ?? null, banned: user.banned ?? false }, 'print:log')
@@ -50,7 +60,15 @@ export async function recordPrint(publicId: string, input: PrintFormInput): Prom
     const modelId = await modelIdFor(publicId)
     if (!modelId) return { ok: false, error: 'That model no longer exists.' }
 
-    await logPrint(getDb(), { ...toEntry(input), modelId, userId: user.id })
+    const { id: printId } = await logPrint(getDb(), { ...toEntry(input), modelId, userId: user.id })
+    // The print is logged either way; pictures someone else claimed meanwhile are only reported.
+    const cameraError = cameraJobId
+      ? await attachCameraJob(getDb(), cameraJobId, printId).then(
+          () => null,
+          (error: unknown) =>
+            describe(error, 'The print was logged, but the camera pictures could not be attached.'),
+        )
+      : null
 
     // A print logged as still running is not a completed print yet.
     const status = input.status ?? 'success'
@@ -65,7 +83,7 @@ export async function recordPrint(publicId: string, input: PrintFormInput): Prom
     revalidatePath('/prints')
     revalidatePath('/filaments', 'layout')
     revalidatePath('/')
-    return { ok: true }
+    return cameraError ? { ok: false, error: cameraError, saved: true } : { ok: true }
   } catch (error) {
     return { ok: false, error: describe(error, 'Could not log the print.') }
   }
@@ -75,6 +93,7 @@ export async function editPrint(
   publicId: string,
   printId: string,
   input: PrintFormInput,
+  cameraJobId?: string | null,
 ): Promise<Result> {
   try {
     const user = await requireUser()
@@ -93,6 +112,7 @@ export async function editPrint(
 
     const before = await printStatusOf(getDb(), printId)
     await updatePrint(getDb(), printId, toEntry(input), user.id)
+    if (cameraJobId) await attachCameraJob(getDb(), cameraJobId, printId)
 
     const status = input.status ?? 'success'
     const finished = before === 'in_progress' && status !== 'in_progress'
@@ -195,7 +215,11 @@ async function originFromRequest(): Promise<string | null> {
 }
 
 function describe(error: unknown, fallback: string): string {
-  if (error instanceof PrintValidationError || error instanceof FilamentValidationError)
+  if (
+    error instanceof PrintValidationError ||
+    error instanceof FilamentValidationError ||
+    error instanceof PhotoValidationError
+  )
     return error.message
   if (error instanceof PolicyError) return 'Not permitted.'
   const databaseError = error instanceof DrizzleQueryError ? error.cause : error
@@ -207,4 +231,25 @@ function describe(error: unknown, fallback: string): string {
     return 'A selected spool no longer has enough filament. Check its remaining weight or adjust the filament used.'
   }
   return fallback
+}
+
+/** Adds a camera picture from one of this model's prints to the model's photos. */
+export async function saveCameraPicture(publicId: string, pictureId: string): Promise<Result> {
+  try {
+    const user = await requireUser()
+    assertCan(
+      { id: user.id, role: user.role ?? null, banned: user.banned ?? false },
+      'photo:create',
+    )
+    const owner = await cameraPictureModel(getDb(), pictureId)
+    // Checked against the model in the URL, so one model's page cannot reach another's prints.
+    if (!owner || owner.publicId !== publicId) {
+      return { ok: false, error: 'That picture does not belong to this model.' }
+    }
+    await saveCameraPictureToPhotos(getDb(), pictureId, user.id)
+    revalidatePath(`/models/${publicId}`)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: describe(error, 'Could not save the picture to photos.') }
+  }
 }
