@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto'
 import { asc, eq, sql } from 'drizzle-orm'
 import { schema, type Database } from '@pb/db'
+import { createSpool, encryptSecret, reconcilePrintUsage } from '@pb/core'
 import { createThrowawayAccount } from '../lib/throwaway-account'
 
 export const NOW = new Date('2026-12-01T12:00:00Z')
@@ -202,6 +203,195 @@ export async function seed(db: Database, userId: string) {
     },
   ])
 
+  await seedFilament(db, userId)
+  await seedPrinter(db)
+
   /** The address of each model's page, by name. */
   return Object.fromEntries(models.map((model) => [model.name, `/models/${stableId(model.path)}`]))
+}
+
+/**
+ * Six spools on two shelves and a dry box, one of them low, with the sample
+ * prints drawn from them so each spool has a usage history.
+ */
+async function seedFilament(db: Database, userId: string) {
+  // `name` is the product line; the app adds the colour after it.
+  // `remaining` is what is left after the sample prints in `printed` drew from the spool.
+  const spools = [
+    {
+      label: 'Shelf A1',
+      location: 'Shelf A',
+      brand: 'Prusament',
+      name: 'Prusament PLA',
+      colour: 'Galaxy Black',
+      material: 'PLA',
+      hex: '#1f1f24',
+      remaining: 454,
+      printed: ['Torus Knot Pendant'],
+    },
+    {
+      label: 'Shelf A2',
+      location: 'Shelf A',
+      brand: 'Polymaker',
+      name: 'PolyTerra PLA',
+      colour: 'Sage Green',
+      material: 'PLA',
+      hex: '#8fa98a',
+      remaining: 560,
+      printed: [],
+    },
+    {
+      label: 'Dry box',
+      location: 'Dry box',
+      brand: 'Bambu Lab',
+      name: 'PETG HF',
+      colour: 'Orange',
+      material: 'PETG',
+      hex: '#f07a1f',
+      remaining: 313,
+      printed: ['Spool Holder', 'Cable Clips'],
+    },
+    {
+      label: 'Shelf B1',
+      location: 'Shelf B',
+      brand: 'eSun',
+      name: 'PLA+',
+      colour: 'Bone White',
+      material: 'PLA',
+      hex: '#ece6d6',
+      remaining: 893,
+      printed: ['Chess Pawn'],
+    },
+    // Below its 100 g low-stock threshold, so the list shows a warning.
+    {
+      label: 'Shelf B2',
+      location: 'Shelf B',
+      brand: 'Overture',
+      name: 'Silk PLA',
+      colour: 'Gold',
+      material: 'PLA',
+      hex: '#d4a531',
+      remaining: 30,
+      printed: ['Spiral Vase'],
+    },
+    {
+      label: 'Shelf B3',
+      location: 'Shelf B',
+      brand: 'Sunlu',
+      name: 'PLA Meta',
+      colour: 'Teal',
+      material: 'PLA',
+      hex: '#21a39a',
+      remaining: 621,
+      printed: [],
+    },
+  ]
+
+  const runs = await db
+    .select({
+      id: schema.printRuns.id,
+      status: schema.printRuns.status,
+      grams: schema.printRuns.filamentUsedG,
+      at: schema.printRuns.createdAt,
+      model: schema.models.name,
+    })
+    .from(schema.printRuns)
+    .innerJoin(schema.models, eq(schema.models.id, schema.printRuns.modelId))
+
+  for (const [
+    index,
+    { label, location, brand, name, colour, material, hex, remaining, printed },
+  ] of spools.entries()) {
+    const used = runs.filter((run) => printed.includes(run.model))
+    const opening = remaining + used.reduce((sum, run) => sum + Number(run.grams), 0)
+    const spoolId = await createSpool(
+      db,
+      {
+        filament: { name, brand, material, colorName: colour, colorHex: hex, diameterMm: 1.75 },
+        label,
+        location,
+        nominalWeightG: 1000,
+        remainingG: opening,
+        purchaseCost: 24.99,
+        lowStockG: 100,
+      },
+      userId,
+    )
+    for (const run of used) {
+      await db.transaction((tx) =>
+        reconcilePrintUsage(
+          tx,
+          run.id,
+          [{ spoolId, grams: Number(run.grams) }],
+          run.status,
+          run.status,
+          userId,
+        ),
+      )
+      await db
+        .update(schema.filamentStockChanges)
+        .set({ createdAt: run.at })
+        .where(eq(schema.filamentStockChanges.printRunId, run.id))
+    }
+    // Spools list in the order they were added, and their history shows dates.
+    const added = new Date(daysAgo(30).getTime() + index * 60_000)
+    await db
+      .update(schema.filamentSpools)
+      .set({ createdAt: added, updatedAt: added })
+      .where(eq(schema.filamentSpools.id, spoolId))
+    await db
+      .update(schema.filamentStockChanges)
+      .set({ createdAt: added })
+      .where(
+        sql`${schema.filamentStockChanges.spoolId} = ${spoolId} AND ${schema.filamentStockChanges.kind} = 'opening'`,
+      )
+  }
+  await db.update(schema.filaments).set({ createdAt: daysAgo(30), updatedAt: daysAgo(30) })
+}
+
+/**
+ * A Bambu Lab printer partway through a print, so the dashboard shows printer
+ * status. Written straight into the monitor's tables: the sample instance holds
+ * the monitor's lease (see instance.ts), so the worker never signs in to Bambu
+ * Cloud with this placeholder and never overwrites the status. The timestamps
+ * are refreshed while the instance runs, because the dashboard treats a status
+ * older than a minute and a half as stale.
+ */
+export async function seedPrinter(db: Database) {
+  const [connection] = await db
+    .insert(schema.bambuCloudConnection)
+    .values({
+      id: 'instance',
+      mqttUsername: 'u_sample',
+      credentials: encryptSecret('sample-instance-placeholder'),
+    })
+    .returning()
+  const [printer] = await db
+    .insert(schema.bambuCloudPrinters)
+    .values({
+      serial: '0309CA000000000',
+      name: 'Workshop printer',
+      model: 'Bambu Lab A1 mini',
+      selected: true,
+      watchedSince: daysAgo(5),
+    })
+    .returning()
+  await db.insert(schema.bambuCloudStatus).values({
+    printerId: printer!.id,
+    connectionGeneration: connection!.generation,
+    availability: 'online',
+    snapshot: {
+      state: 'printing',
+      jobName: 'Gridfinity Bin 3x2',
+      progress: 62,
+      minutesRemaining: 47,
+    },
+    reportAt: new Date(),
+    updatedAt: new Date(),
+  })
+}
+
+/** Keeps the seeded printer status fresh, as a running monitor would. */
+export async function refreshPrinter(db: Database) {
+  await db.update(schema.bambuCloudStatus).set({ reportAt: new Date(), updatedAt: new Date() })
 }
