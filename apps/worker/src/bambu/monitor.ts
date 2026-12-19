@@ -233,6 +233,7 @@ export function startBambuMonitor(
             ? {
                 state: printer.status.state,
                 jobName: printer.status.subtaskName ?? printer.status.fileName,
+                jobId: printer.status.jobId ?? printer.status.subtaskId,
                 progress: printer.status.progress,
                 minutesRemaining: printer.status.minutesRemaining,
               }

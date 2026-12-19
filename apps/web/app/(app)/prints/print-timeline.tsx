@@ -34,6 +34,8 @@ export interface TimelinePrint {
   rating: number | null
   notes: string | null
   at: string
+  /** The last picture a camera took during the job, when one is attached. */
+  cameraPictureId: string | null
 }
 
 const STATUS_META: Record<
@@ -127,6 +129,18 @@ export function PrintTimeline({ prints }: { prints: TimelinePrint[] }) {
                 </p>
               )}
             </div>
+
+            {print.cameraPictureId && (
+              <Link href={`/models/${print.modelPublicId}`} className="shrink-0" tabIndex={-1}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized */}
+                <img
+                  src={`/api/camera-pictures/picture/${print.cameraPictureId}/thumb`}
+                  alt={`Camera picture of ${print.modelName}`}
+                  className="aspect-video h-12 rounded-[var(--radius-control)] object-cover"
+                  loading="lazy"
+                />
+              </Link>
+            )}
 
             <div className="shrink-0 text-right">
               <p className="text-xs text-[var(--color-ink-faint)]">{formatDate(print.at)}</p>

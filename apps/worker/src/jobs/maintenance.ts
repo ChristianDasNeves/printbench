@@ -12,6 +12,7 @@ import {
   recoverInterruptedScans,
 } from '@pb/core'
 import { JOB, getQueue } from '@pb/jobs'
+import { pruneCameraPictures } from '@pb/core/camera-pictures'
 
 /**
  * The two maintenance sweeps.
@@ -73,7 +74,8 @@ export async function handleMaintArchive(): Promise<void> {
 
   // The grace period is a setting, so an operator who wants a shorter or longer
   // one gets it without a redeploy.
-  const { missingGraceDays, auditRetentionDays, logRetentionDays } = await getSettings(db)
+  const { missingGraceDays, auditRetentionDays, logRetentionDays, cameraSnapshotRetentionDays } =
+    await getSettings(db)
   const result = await prune(db, { graceDays: missingGraceDays })
 
   if (result.librariesSkipped.length > 0) {
@@ -111,6 +113,15 @@ export async function handleMaintArchive(): Promise<void> {
   const logsPruned = await pruneLogs(db, logRetentionDays)
   if (auditPruned + logsPruned > 0) {
     console.log(`[maint] trimmed ${auditPruned} audit events and ${logsPruned} log lines`)
+  }
+
+  // Camera pictures from print jobs nobody attached to a logged print.
+  const cameraJobsPruned = await pruneCameraPictures(db, cameraSnapshotRetentionDays)
+  if (cameraJobsPruned > 0) {
+    console.log(
+      `[maint] removed camera pictures from ${cameraJobsPruned} print jobs not attached to a print ` +
+        `within ${cameraSnapshotRetentionDays} days`,
+    )
   }
 
   // API idempotency keys answer repeats for a day; after that they are clutter.

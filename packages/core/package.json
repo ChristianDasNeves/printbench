@@ -16,6 +16,11 @@
     "./bambu-cloud": "./src/services/bambu-cloud.ts",
     "./bambu-monitor": "./src/services/bambu-monitor.ts",
     "./bambu-monitor-sign-in": "./src/services/bambu-monitor-sign-in.ts",
+    "./blink-cloud": "./src/services/blink-cloud.ts",
+    "./blink-monitor": "./src/services/blink-monitor.ts",
+    "./blink-monitor-sign-in": "./src/services/blink-monitor-sign-in.ts",
+    "./blink-schedule": "./src/services/blink-schedule.ts",
+    "./camera-pictures": "./src/services/camera-pictures.ts",
     "./filaments": "./src/services/filament-fields.ts",
     "./filament-catalog-sync": "./src/services/filament-catalog-sync.ts",
     "./webhook-events": "./src/webhooks/event-types.ts"

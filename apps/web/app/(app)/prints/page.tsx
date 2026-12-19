@@ -10,6 +10,7 @@ import { NotPermitted } from '@/components/shell/not-permitted'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Button } from '@/components/ui/button'
+import { listCameraPicturesForPrints } from '@pb/core/camera-pictures'
 import { PrintTimeline } from './print-timeline'
 
 export const dynamic = 'force-dynamic'
@@ -48,6 +49,10 @@ export default async function PrintsPage({
     printStats(db),
   ])
 
+  const cameraPictures = await listCameraPicturesForPrints(
+    db,
+    prints.map((print) => print.id),
+  )
   const hasMore = prints.length === PAGE_SIZE
   const link = (target: number): Route => `/prints?filter=${filter.key}&page=${target}` as Route
 
@@ -148,6 +153,8 @@ export default async function PrintsPage({
               rating: print.rating,
               notes: print.notes,
               at: (print.startedAt ?? print.createdAt).toISOString(),
+              // The last picture shows what came off the plate.
+              cameraPictureId: cameraPictures.get(print.id)?.at(-1)?.id ?? null,
             }))}
           />
         </Card>

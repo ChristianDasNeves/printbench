@@ -12,7 +12,8 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Page } from '@playwright/test'
 import { startSampleInstance } from './instance'
-import { EMPTY_SHOTS, SETUP_SHOTS, shots, type Shot } from './shots'
+import { seedCameras } from './seed'
+import { cameraShots, EMPTY_SHOTS, SETUP_SHOTS, shots, type Shot } from './shots'
 
 const { values } = parseArgs({ options: { out: { type: 'string', default: 'docs-screenshots' } } })
 const out = path.resolve(values.out)
@@ -63,6 +64,10 @@ const instance = await startSampleInstance({
 })
 try {
   await capture(instance.page, shots(instance.models))
+
+  // The camera screens last, so no other screen shows camera pictures: see seedCameras.
+  await seedCameras(instance.db)
+  await capture(instance.page, cameraShots(instance.models))
   if (failed.length > 0) throw new Error(`Could not capture: ${failed.join(', ')}`)
 } finally {
   await instance.close()
