@@ -166,16 +166,31 @@ export async function deletePhoto(db: Database, photoId: string): Promise<void> 
   const store = getPhotoStore()
 
   for (const key of [removed.image_key, removed.thumb_key]) {
-    const stillUsed = await db.execute<{ ok: boolean }>(sql`
-      SELECT true AS ok FROM model_photos
-      WHERE image_key = ${key} OR thumb_key = ${key} LIMIT 1
-    `)
-    if (stillUsed.rows.length > 0) continue
+    if (await photoKeyInUse(db, key)) continue
 
     // A file that will not delete is a few hundred kilobytes of waste, not a
     // reason to fail a delete the person already saw succeed.
     await store.delete(key).catch(() => undefined)
   }
+}
+
+/**
+ * Whether anything still points at a file in the photo store.
+ *
+ * Camera pictures share the store, and "Save to photos" makes a photo of a
+ * camera picture without copying the file, so every table holding photo keys
+ * is asked before a file goes.
+ */
+export async function photoKeyInUse(db: Pick<Database, 'execute'>, key: string): Promise<boolean> {
+  const used = await db.execute<{ ok: boolean }>(sql`
+    SELECT true AS ok FROM model_photos WHERE image_key = ${key} OR thumb_key = ${key}
+    UNION ALL
+    SELECT true FROM print_camera_snapshots WHERE image_key = ${key} OR thumb_key = ${key}
+    UNION ALL
+    SELECT true FROM blink_cameras WHERE latest_image_key = ${key} OR latest_thumb_key = ${key}
+    LIMIT 1
+  `)
+  return used.rows.length > 0
 }
 
 export async function getPhotoOwner(

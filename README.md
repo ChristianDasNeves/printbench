@@ -40,10 +40,11 @@ See the [PrintBench roadmap](https://printbench.app/roadmap/) for planned, in-pr
 - **Keep a print log.** Record printer, material, settings, rating and notes, and see a success rate per model.
 - **A print queue for the household.** Paste a list of things people asked for, one per line, and PrintBench links the ones it recognises.
 - **Hand files to your slicer.** Open in Bambu Studio, Creality Print, OrcaSlicer, PrusaSlicer, Cura or Lychee, and send sliced files to OctoPrint, Moonraker or PrusaLink printers.
-- **Follow a Bambu print.** Opt in to Bambu Cloud monitoring in Admin → Printers to see job progress on the Dashboard (beta).
+- **Follow a Bambu print.** Opt in to Bambu Cloud monitoring in Manage → Printers to see job progress on the Dashboard (beta).
 - **Import from model sites.** Paste a MakerWorld, Printables or Thingiverse link, or drop in a 3MF and let its embedded details fill in the blanks.
 - **Send a model from your browser.** The [PrintBench browser clipper](docs/model-imports.md#browser-clipper) imports the current model page into a library you choose.
 - **Share one model by link**, or invite people as viewers, members or admins.
+- **Automate it.** A REST API with scoped personal access tokens and signed webhooks, described by a published [OpenAPI document](docs/api/openapi.json).
 - **Local disk, NAS or S3.** Existing libraries are mounted read-only. Uploads are resumable and ZIPs are extracted for you.
 - **Safe by design.** An unmounted NAS never looks like a mass deletion, and your metadata is written next to each model so the database can be rebuilt from disk.
 
@@ -80,6 +81,7 @@ Everything else lives in the docs at **[docs.printbench.app](https://docs.printb
 | [Deployment](https://docs.printbench.app/deploy/)               | Docker Compose, Coolify, NAS, S3, backups, upgrades, troubleshooting |
 | [How it works](https://docs.printbench.app/concepts/)           | Architecture, grouping, sidecars, search and the safety guards       |
 | [Reference](https://docs.printbench.app/reference/)             | Environment variables, roles, file formats, commands                 |
+| [REST API](https://docs.printbench.app/api/)                    | Tokens, endpoints, uploads, webhooks and error codes                 |
 
 ## Getting help
 

@@ -35,6 +35,11 @@ import { DownloadModelButton } from './download-button'
 import { ModelEditor } from './model-editor'
 import { FileTree } from './file-tree'
 import { PrintHistory } from './print-history'
+import {
+  listAttachableCameraJobs,
+  listCameraPicturesForPrints,
+  suggestCameraJob,
+} from '@pb/core/camera-pictures'
 import { ShareButton } from './share-button'
 import { DeleteButton } from './delete-button'
 import { MoveButton } from './move-button'
@@ -128,6 +133,13 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
       listNotes(db, model.id),
       listPhotos(db, model.id),
     ])
+
+  // Camera jobs are only offered to someone who can log a print.
+  const cameraJobs = canLogPrints ? await listAttachableCameraJobs(db) : []
+  const cameraPictures = await listCameraPicturesForPrints(
+    db,
+    prints.map((print) => print.id),
+  )
 
   /*
    * A note is authored, so who may change one depends on who wrote it, not on
@@ -456,6 +468,11 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
                 .map((file) => ({ id: file.id, filename: file.filename }))}
               suggestions={suggestions}
               spools={spools}
+              cameraJobs={cameraJobs}
+              suggestedCameraJobId={suggestCameraJob(
+                cameraJobs,
+                files.map((file) => file.filename),
+              )}
               stats={{
                 ...stats,
                 lastPrintedAt: stats.lastPrintedAt?.toISOString() ?? null,
@@ -465,6 +482,7 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
                 startedAt: print.startedAt?.toISOString() ?? null,
                 finishedAt: print.finishedAt?.toISOString() ?? null,
                 createdAt: print.createdAt.toISOString(),
+                cameraPictures: cameraPictures.get(print.id) ?? [],
               }))}
             />
           )}

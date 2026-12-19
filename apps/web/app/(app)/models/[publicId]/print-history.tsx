@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
+  Camera,
   CheckCircle2,
   CircleDashed,
+  ImagePlus,
   Loader2,
   Pencil,
   Plus,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import type { FilamentUsage, Spool, GcodeMetadata, PrintStatus } from '@pb/core'
+import type { AttachableCameraJob, PrintCameraPicture } from '@pb/core/camera-pictures'
 /*
  * Values come from the leaf export, not the package barrel. This is a client
  * component, and importing a runtime value from '@pb/core' pulls fs, pg and the
@@ -38,6 +41,7 @@ import {
   readSlicerSettings,
   recordPrint,
   removePrint,
+  saveCameraPicture,
   type PrintFormInput,
 } from './print-actions'
 
@@ -82,6 +86,8 @@ export interface PrintRunView {
   rating: number | null
   notes: string | null
   createdAt: string
+  /** Taken by a Blink camera during the job, once it is attached to this print. */
+  cameraPictures: PrintCameraPicture[]
 }
 
 export interface PrintStatsView {
@@ -102,6 +108,9 @@ interface Props {
   files: { id: string; filename: string }[]
   suggestions: { materials: string[]; printers: string[]; filamentBrands: string[] }
   canLog: boolean
+  /** Camera jobs no print has claimed yet, offered in the form. */
+  cameraJobs: AttachableCameraJob[]
+  suggestedCameraJobId: string | null
 }
 
 const STATUS_META: Record<
@@ -122,6 +131,8 @@ export function PrintHistory({
   suggestions,
   canLog,
   spools,
+  cameraJobs,
+  suggestedCameraJobId,
 }: Props) {
   const router = useRouter()
   const [formOpen, setFormOpen] = useState(false)
@@ -135,15 +146,21 @@ export function PrintHistory({
     setError(null)
   }
 
-  function submit(input: PrintFormInput) {
+  function submit(input: PrintFormInput, cameraJobId: string | null) {
     setError(null)
     startTransition(async () => {
       const result = editing
-        ? await editPrint(publicId, editing.id, input)
-        : await recordPrint(publicId, input)
+        ? await editPrint(publicId, editing.id, input, cameraJobId)
+        : await recordPrint(publicId, input, cameraJobId)
 
       if (!result.ok) {
         setError(result.error)
+        // Logged, but the pictures could not be attached: the form has done its job.
+        if (result.saved) {
+          setFormOpen(false)
+          setEditing(null)
+          router.refresh()
+        }
         return
       }
       close()
@@ -190,6 +207,8 @@ export function PrintHistory({
               spools={spools}
               files={files}
               suggestions={suggestions}
+              cameraJobs={cameraJobs}
+              suggestedCameraJobId={editing ? null : suggestedCameraJobId}
               pending={pending}
               error={error}
               onCancel={close}
@@ -213,6 +232,7 @@ export function PrintHistory({
             {prints.map((print) => (
               <PrintRow
                 key={print.id}
+                publicId={publicId}
                 print={print}
                 canEdit={canLog}
                 onEdit={() => {
@@ -249,11 +269,13 @@ function PrintSummary({ stats }: { stats: PrintStatsView }) {
 }
 
 function PrintRow({
+  publicId,
   print,
   canEdit,
   onEdit,
   onDelete,
 }: {
+  publicId: string
   print: PrintRunView
   canEdit: boolean
   onEdit: () => void
@@ -363,6 +385,9 @@ function PrintRow({
             {print.notes}
           </p>
         )}
+        {print.cameraPictures.length > 0 && (
+          <CameraStrip publicId={publicId} pictures={print.cameraPictures} canSave={canEdit} />
+        )}
         {print.userName && (
           <p className="mt-0.5 text-xs text-[var(--color-ink-faint)]">by {print.userName}</p>
         )}
@@ -407,6 +432,8 @@ function PrintForm({
   spools,
   files,
   suggestions,
+  cameraJobs,
+  suggestedCameraJobId,
   pending,
   error,
   onCancel,
@@ -417,11 +444,17 @@ function PrintForm({
   spools: Spool[]
   files: { id: string; filename: string }[]
   suggestions: { materials: string[]; printers: string[]; filamentBrands: string[] }
+  cameraJobs: AttachableCameraJob[]
+  suggestedCameraJobId: string | null
   pending: boolean
   error: string | null
   onCancel: () => void
-  onSubmit: (input: PrintFormInput) => void
+  onSubmit: (input: PrintFormInput, cameraJobId: string | null) => void
 }) {
+  // A print already holding pictures keeps them; one job per print.
+  const offerCamera = cameraJobs.length > 0 && !initial?.cameraPictures.length
+  const [cameraJobId, setCameraJobId] = useState(offerCamera ? (suggestedCameraJobId ?? '') : '')
+  const cameraJob = cameraJobs.find((job) => job.id === cameraJobId)
   const [recordingKey] = useState(() => crypto.randomUUID())
   const [usageRows, setUsageRows] = useState(() =>
     (initial?.filamentUsage ?? []).map((row) => ({
@@ -559,42 +592,85 @@ function PrintForm({
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    onSubmit({
-      recordingKey,
-      filamentUsage: usageRows.map((row) => ({ spoolId: row.spoolId, grams: Number(row.grams) })),
-      filamentCostManual: usageRows.length ? manualCost : cost !== '',
-      modelFileId: modelFileId || null,
-      printerName: printerName || null,
-      material: material || null,
-      colorHex: colorHex || null,
-      layerHeightMm: numberOrNull(layerHeight),
-      nozzleMm: numberOrNull(nozzle),
-      nozzleType: nozzleType || null,
-      filamentBrand: filamentBrand || null,
-      colorName: colorName || null,
-      filamentCost: usageRows.length && !manualCost ? null : numberOrNull(cost),
-      infillPercent: numberOrNull(infill),
-      wallCount: numberOrNull(walls),
-      supports: supports === '' ? null : supports === 'yes',
-      adhesion: adhesion || null,
-      nozzleTempC: numberOrNull(nozzleTemp),
-      bedTempC: numberOrNull(bedTemp),
-      slicerName: slicerName || null,
-      slicerVersion: slicerVersion || null,
-      slicerProfile: slicerProfile || null,
-      status,
-      startedAt: startedAt ? new Date(startedAt).toISOString() : null,
-      finishedAt: finishedAt ? new Date(finishedAt).toISOString() : null,
-      // Left blank, the duration is derived from the two timestamps server-side.
-      durationMin: numberOrNull(duration),
-      filamentUsedG: usageRows.length ? usageTotal : numberOrNull(filament),
-      rating,
-      notes: notes || null,
-    })
+    onSubmit(
+      {
+        recordingKey,
+        filamentUsage: usageRows.map((row) => ({ spoolId: row.spoolId, grams: Number(row.grams) })),
+        filamentCostManual: usageRows.length ? manualCost : cost !== '',
+        modelFileId: modelFileId || null,
+        printerName: printerName || null,
+        material: material || null,
+        colorHex: colorHex || null,
+        layerHeightMm: numberOrNull(layerHeight),
+        nozzleMm: numberOrNull(nozzle),
+        nozzleType: nozzleType || null,
+        filamentBrand: filamentBrand || null,
+        colorName: colorName || null,
+        filamentCost: usageRows.length && !manualCost ? null : numberOrNull(cost),
+        infillPercent: numberOrNull(infill),
+        wallCount: numberOrNull(walls),
+        supports: supports === '' ? null : supports === 'yes',
+        adhesion: adhesion || null,
+        nozzleTempC: numberOrNull(nozzleTemp),
+        bedTempC: numberOrNull(bedTemp),
+        slicerName: slicerName || null,
+        slicerVersion: slicerVersion || null,
+        slicerProfile: slicerProfile || null,
+        status,
+        startedAt: startedAt ? new Date(startedAt).toISOString() : null,
+        finishedAt: finishedAt ? new Date(finishedAt).toISOString() : null,
+        // Left blank, the duration is derived from the two timestamps server-side.
+        durationMin: numberOrNull(duration),
+        filamentUsedG: usageRows.length ? usageTotal : numberOrNull(filament),
+        rating,
+        notes: notes || null,
+      },
+      cameraJobId || null,
+    )
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {offerCamera && (
+        <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--color-border)] p-3">
+          <Field label="Camera pictures" htmlFor="print-camera-job">
+            <Select
+              id="print-camera-job"
+              value={cameraJobId}
+              disabled={pending}
+              onChange={(event) => setCameraJobId(event.currentTarget.value)}
+            >
+              <option value="">Don’t attach any</option>
+              {cameraJobs.map((job) => (
+                <option key={job.id} value={job.id}>
+                  {[job.jobName ?? 'Unnamed job', job.printerName, formatDate(job.startedAt)].join(
+                    ' · ',
+                  )}{' '}
+                  ({job.pictureCount} {job.pictureCount === 1 ? 'picture' : 'pictures'})
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {cameraJob && (
+            <div className="flex gap-1.5 overflow-x-auto">
+              {cameraJob.previewIds.map((id) => (
+                // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized
+                <img
+                  key={id}
+                  src={`/api/camera-pictures/picture/${id}/thumb`}
+                  alt=""
+                  className="aspect-video h-14 shrink-0 rounded-[var(--radius-control)] object-cover"
+                />
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-[var(--color-ink-muted)]">
+            {suggestedCameraJobId && cameraJobId === suggestedCameraJobId
+              ? 'Chosen because the job’s name matches one of this model’s files. Check it is the right print.'
+              : 'Pictures a camera took during a print job. Attached pictures stay with this print.'}
+          </p>
+        </div>
+      )}
       <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border)] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">Spools used</h3>
@@ -1126,4 +1202,89 @@ export function formatDuration(minutes: number): string {
 
 export function formatGrams(grams: number): string {
   return grams >= 1000 ? `${(grams / 1000).toFixed(2)} kg` : `${Math.round(grams)} g`
+}
+
+/** The pictures a camera took during this print, a handful at a time. */
+function CameraStrip({
+  publicId,
+  pictures,
+  canSave,
+}: {
+  publicId: string
+  pictures: PrintCameraPicture[]
+  canSave: boolean
+}) {
+  const router = useRouter()
+  const [showAll, setShowAll] = useState(false)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, startTransition] = useTransition()
+  const shown = showAll ? pictures : evenly(pictures, 6)
+
+  return (
+    <div className="mt-2 space-y-1">
+      <p className="flex items-center gap-1 text-xs text-[var(--color-ink-muted)]">
+        <Camera aria-hidden className="size-3.5" />
+        {pictures.length} camera {pictures.length === 1 ? 'picture' : 'pictures'}
+        {pictures.length > 6 && (
+          <button
+            type="button"
+            className="ml-1 text-[var(--color-accent)] hover:underline"
+            onClick={() => setShowAll(!showAll)}
+          >
+            {showAll ? 'Show fewer' : 'Show all'}
+          </button>
+        )}
+      </p>
+      <ul className="flex flex-wrap gap-1.5">
+        {shown.map((picture) => (
+          <li key={picture.id} className="group relative">
+            <a
+              href={`/api/camera-pictures/picture/${picture.id}/image`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized */}
+              <img
+                src={`/api/camera-pictures/picture/${picture.id}/thumb`}
+                alt={`Camera picture${picture.progress != null ? ` at ${picture.progress}%` : ''}, ${formatDate(picture.takenAt)}`}
+                className="aspect-video h-16 rounded-[var(--radius-control)] object-cover"
+                loading="lazy"
+              />
+            </a>
+            {canSave && (
+              <button
+                type="button"
+                disabled={pending || saved === picture.id}
+                aria-label="Save to this model’s photos"
+                title={saved === picture.id ? 'Saved to photos' : 'Save to photos'}
+                className="absolute right-1 bottom-1 rounded bg-[var(--color-surface)]/90 p-0.5 text-[var(--color-ink)] opacity-80 hover:opacity-100 disabled:opacity-40"
+                onClick={() => {
+                  setError(null)
+                  startTransition(async () => {
+                    const result = await saveCameraPicture(publicId, picture.id)
+                    if (!result.ok) setError(result.error)
+                    else {
+                      setSaved(picture.id)
+                      router.refresh()
+                    }
+                  })
+                }}
+              >
+                <ImagePlus aria-hidden className="size-3.5" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="text-xs text-[var(--color-danger)]">{error}</p>}
+    </div>
+  )
+}
+
+/** Up to `count` items spread across the list, always keeping the first and last. */
+function evenly<T>(items: T[], count: number): T[] {
+  if (items.length <= count) return items
+  const step = (items.length - 1) / (count - 1)
+  return Array.from({ length: count }, (_, index) => items[Math.round(index * step)]!)
 }

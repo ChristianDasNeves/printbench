@@ -134,7 +134,7 @@ export async function setBambuPrinterSelection(
   })
 }
 
-async function workerSeenRecently(db: Database) {
+export async function workerSeenRecently(db: Database) {
   // Compared on the database's clock, which also stamped the heartbeat.
   const alive = sql`now() - make_interval(secs => ${WORKER_MISSED_MS / 1_000})`
   const { processStatus } = schema

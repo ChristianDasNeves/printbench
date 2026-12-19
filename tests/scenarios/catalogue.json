@@ -3,6 +3,7 @@
     "api/contracts",
     "api/pagination",
     "clipper/client",
+    "core/blink-cloud",
     "core/delivery",
     "core/demo",
     "core/gcode-metadata",
@@ -455,6 +456,14 @@
       "source": "admin/printers.md"
     },
     {
+      "id": "PRINTER-003",
+      "title": "I connect a Blink camera to a Bambu printer and members see a picture of the current job on Home",
+      "persona": "admin",
+      "tier": "nightly",
+      "deployments": ["compose"],
+      "source": "admin/cameras.md"
+    },
+    {
       "id": "QUEUE-001",
       "title": "I request a print and a member works through the queue",
       "persona": "viewer",
@@ -465,6 +474,14 @@
     {
       "id": "HISTORY-001",
       "title": "I log a print and see success rates and filament used",
+      "persona": "member",
+      "tier": "nightly",
+      "deployments": ["compose"],
+      "source": "guide/print-history.md"
+    },
+    {
+      "id": "HISTORY-002",
+      "title": "I log a print and attach the camera pictures taken during that job",
       "persona": "member",
       "tier": "nightly",
       "deployments": ["compose"],
