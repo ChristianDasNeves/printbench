@@ -1,128 +1,362 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head>
-<meta charset="utf-8">
-<title>PrintBench intro</title>
-<style>
-  :root { --blue: #1B7FDB; --teal: #2BBF9C; --bg: #0B1119; }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
-  body { font-family: 'Inter', -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
-  #stage { position: absolute; inset: 0; overflow: hidden; }
+  <head>
+    <meta charset="utf-8" />
+    <title>PrintBench intro</title>
+    <style>
+      :root {
+        --blue: #1b7fdb;
+        --teal: #2bbf9c;
+        --bg: #0b1119;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      body {
+        font-family:
+          'Inter',
+          -apple-system,
+          'SF Pro Display',
+          'Helvetica Neue',
+          sans-serif;
+        color: #fff;
+        -webkit-font-smoothing: antialiased;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
 
-  /* soft moving glow behind everything */
-  .glow { position: absolute; width: 1200px; height: 1200px; border-radius: 50%; filter: blur(120px); opacity: .35; }
-  #glowA { background: var(--blue); }
-  #glowB { background: var(--teal); }
-  #grid { position: absolute; inset: -200px; opacity: .07;
-    background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px);
-    background-size: 64px 64px; }
+      /* soft moving glow behind everything */
+      .glow {
+        position: absolute;
+        width: 1200px;
+        height: 1200px;
+        border-radius: 50%;
+        filter: blur(120px);
+        opacity: 0.35;
+      }
+      #glowA {
+        background: var(--blue);
+      }
+      #glowB {
+        background: var(--teal);
+      }
+      #grid {
+        position: absolute;
+        inset: -200px;
+        opacity: 0.07;
+        background-image:
+          linear-gradient(#fff 1px, transparent 1px),
+          linear-gradient(90deg, #fff 1px, transparent 1px);
+        background-size: 64px 64px;
+      }
 
-  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .logo { width: 200px; height: 200px; }
-  .word { font-size: 108px; font-weight: 700; letter-spacing: -3px; margin-top: 36px; }
-  .tag { font-size: 34px; color: #9fb0c3; margin-top: 18px; font-weight: 400; }
-  .grad { background: linear-gradient(90deg, var(--blue), var(--teal)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+      .center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .logo {
+        width: 200px;
+        height: 200px;
+      }
+      .word {
+        font-size: 108px;
+        font-weight: 700;
+        letter-spacing: -3px;
+        margin-top: 36px;
+      }
+      .tag {
+        font-size: 34px;
+        color: #9fb0c3;
+        margin-top: 18px;
+        font-weight: 400;
+      }
+      .grad {
+        background: linear-gradient(90deg, var(--blue), var(--teal));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
 
-  .scene { position: absolute; inset: 0; }
-  .caption { position: absolute; left: 120px; top: 0; bottom: 0; width: 560px; display: flex; flex-direction: column; justify-content: center; }
-  .kicker { font-size: 22px; font-weight: 600; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 22px; }
-  .head { font-size: 68px; font-weight: 700; line-height: 1.05; letter-spacing: -2px; }
-  .sub { font-size: 27px; line-height: 1.45; color: #9fb0c3; margin-top: 28px; }
+      .scene {
+        position: absolute;
+        inset: 0;
+      }
+      .caption {
+        position: absolute;
+        left: 120px;
+        top: 0;
+        bottom: 0;
+        width: 560px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .kicker {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 4px;
+        text-transform: uppercase;
+        margin-bottom: 22px;
+      }
+      .head {
+        font-size: 68px;
+        font-weight: 700;
+        line-height: 1.05;
+        letter-spacing: -2px;
+      }
+      .sub {
+        font-size: 27px;
+        line-height: 1.45;
+        color: #9fb0c3;
+        margin-top: 28px;
+      }
 
-  .window { position: absolute; left: 720px; top: 170px; width: 1100px; height: 740px; border-radius: 18px; overflow: hidden;
-    background: #f7f8fa; box-shadow: 0 50px 120px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); }
-  .chrome { height: 40px; background: #e9ecf0; display: flex; align-items: center; padding: 0 16px; gap: 8px; border-bottom: 1px solid #d9dde3; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; }
-  .url { margin-left: 18px; height: 24px; flex: 0 0 420px; background: #fff; border-radius: 6px; font-size: 13px; color: #6b7785; display: flex; align-items: center; padding-left: 12px; }
-  .viewport { position: absolute; top: 40px; left: 0; right: 0; bottom: 0; overflow: hidden; }
-  .viewport img { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 1440px; }
+      .window {
+        position: absolute;
+        left: 720px;
+        top: 170px;
+        width: 1100px;
+        height: 740px;
+        border-radius: 18px;
+        overflow: hidden;
+        background: #f7f8fa;
+        box-shadow:
+          0 50px 120px rgba(0, 0, 0, 0.55),
+          0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+      .chrome {
+        height: 40px;
+        background: #e9ecf0;
+        display: flex;
+        align-items: center;
+        padding: 0 16px;
+        gap: 8px;
+        border-bottom: 1px solid #d9dde3;
+      }
+      .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+      .url {
+        margin-left: 18px;
+        height: 24px;
+        flex: 0 0 420px;
+        background: #fff;
+        border-radius: 6px;
+        font-size: 13px;
+        color: #6b7785;
+        display: flex;
+        align-items: center;
+        padding-left: 12px;
+      }
+      .viewport {
+        position: absolute;
+        top: 40px;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        overflow: hidden;
+      }
+      .viewport img {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-origin: 0 0;
+        width: 1440px;
+      }
 
-  .outro .word { font-size: 96px; margin-top: 30px; }
-  .formats { display: flex; gap: 14px; margin-top: 40px; }
-  .chip { font-size: 22px; font-weight: 600; letter-spacing: 2px; padding: 10px 20px; border-radius: 999px; border: 1.5px solid rgba(43,191,156,.5); color: #cfe9e2; }
-  .url-big { font-size: 28px; color: #9fb0c3; margin-top: 44px; letter-spacing: .5px; }
-</style>
-</head>
-<body>
-<div id="stage">
-  <div id="grid"></div>
-  <div class="glow" id="glowA"></div>
-  <div class="glow" id="glowB"></div>
+      .outro .word {
+        font-size: 96px;
+        margin-top: 30px;
+      }
+      .formats {
+        display: flex;
+        gap: 14px;
+        margin-top: 40px;
+      }
+      .chip {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 2px;
+        padding: 10px 20px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(43, 191, 156, 0.5);
+        color: #cfe9e2;
+      }
+      .url-big {
+        font-size: 28px;
+        color: #9fb0c3;
+        margin-top: 44px;
+        letter-spacing: 0.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <div id="grid"></div>
+      <div class="glow" id="glowA"></div>
+      <div class="glow" id="glowB"></div>
 
-  <!-- intro -->
-  <div class="scene" id="intro">
-    <div class="center">
-      <svg class="logo" id="introLogo" viewBox="0 0 128 128">
-        <defs>
-          <linearGradient id="pbMark" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0%" stop-color="#1B7FDB"/><stop offset="100%" stop-color="#2BBF9C"/>
-          </linearGradient>
-        </defs>
-        <rect id="introTile" width="128" height="128" rx="30" fill="#111a25" stroke="rgba(255,255,255,.08)"/>
-        <g transform="translate(18.7 14.4) scale(0.775)" fill="none" stroke="url(#pbMark)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-          <path class="lp" d="M16,116 L16,12 L62,12 A39,39 0 0 1 62,90 L16,90"/>
-          <path class="lp" d="M28,110 L28,24 L62,24 A27,27 0 0 1 62,78 L28,78"/>
-          <path class="lp" d="M40,104 L40,36 L62,36 A15,15 0 0 1 62,66 L40,66"/>
-          <path class="lp" d="M52,98 L52,48 L62,48 A3,3 0 0 1 62,54 L52,54"/>
-        </g>
-      </svg>
-      <div class="word" id="introWord">PrintBench</div>
-      <div class="tag" id="introTag">Your 3D print library, <span class="grad">self-hosted.</span></div>
-    </div>
-  </div>
-
-  <div id="scenes"></div>
-
-  <!-- outro -->
-  <div class="scene outro" id="outro">
-    <div class="center">
-      <svg class="logo" id="outroLogo" viewBox="0 0 128 128"><use href="#introTile"/>
-        <g transform="translate(18.7 14.4) scale(0.775)" fill="none" stroke="url(#pbMark)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M16,116 L16,12 L62,12 A39,39 0 0 1 62,90 L16,90"/>
-          <path d="M28,110 L28,24 L62,24 A27,27 0 0 1 62,78 L28,78"/>
-          <path d="M40,104 L40,36 L62,36 A15,15 0 0 1 62,66 L40,66"/>
-          <path d="M52,98 L52,48 L62,48 A3,3 0 0 1 62,54 L52,54"/>
-        </g>
-      </svg>
-      <div class="word" id="outroWord">PrintBench</div>
-      <div class="tag" id="outroTag">Find, organise and print your 3D models.</div>
-      <div class="formats" id="outroChips">
-        <div class="chip">STL</div><div class="chip">3MF</div><div class="chip">OBJ</div><div class="chip">PLY</div>
+      <!-- intro -->
+      <div class="scene" id="intro">
+        <div class="center">
+          <svg class="logo" id="introLogo" viewBox="0 0 128 128">
+            <defs>
+              <linearGradient id="pbMark" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0%" stop-color="#1B7FDB" />
+                <stop offset="100%" stop-color="#2BBF9C" />
+              </linearGradient>
+            </defs>
+            <rect
+              id="introTile"
+              width="128"
+              height="128"
+              rx="30"
+              fill="#111a25"
+              stroke="rgba(255,255,255,.08)"
+            />
+            <g
+              transform="translate(18.7 14.4) scale(0.775)"
+              fill="none"
+              stroke="url(#pbMark)"
+              stroke-width="7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path class="lp" d="M16,116 L16,12 L62,12 A39,39 0 0 1 62,90 L16,90" />
+              <path class="lp" d="M28,110 L28,24 L62,24 A27,27 0 0 1 62,78 L28,78" />
+              <path class="lp" d="M40,104 L40,36 L62,36 A15,15 0 0 1 62,66 L40,66" />
+              <path class="lp" d="M52,98 L52,48 L62,48 A3,3 0 0 1 62,54 L52,54" />
+            </g>
+          </svg>
+          <div class="word" id="introWord">PrintBench</div>
+          <div class="tag" id="introTag">
+            Your 3D print library, <span class="grad">self-hosted.</span>
+          </div>
+        </div>
       </div>
-      <div class="url-big" id="outroUrl">printbench.app</div>
+
+      <div id="scenes"></div>
+
+      <!-- outro -->
+      <div class="scene outro" id="outro">
+        <div class="center">
+          <svg class="logo" id="outroLogo" viewBox="0 0 128 128">
+            <use href="#introTile" />
+            <g
+              transform="translate(18.7 14.4) scale(0.775)"
+              fill="none"
+              stroke="url(#pbMark)"
+              stroke-width="7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M16,116 L16,12 L62,12 A39,39 0 0 1 62,90 L16,90" />
+              <path d="M28,110 L28,24 L62,24 A27,27 0 0 1 62,78 L28,78" />
+              <path d="M40,104 L40,36 L62,36 A15,15 0 0 1 62,66 L40,66" />
+              <path d="M52,98 L52,48 L62,48 A3,3 0 0 1 62,54 L52,54" />
+            </g>
+          </svg>
+          <div class="word" id="outroWord">PrintBench</div>
+          <div class="tag" id="outroTag">Find, organise and print your 3D models.</div>
+          <div class="formats" id="outroChips">
+            <div class="chip">STL</div>
+            <div class="chip">3MF</div>
+            <div class="chip">OBJ</div>
+            <div class="chip">PLY</div>
+          </div>
+          <div class="url-big" id="outroUrl">printbench.app</div>
+        </div>
+      </div>
     </div>
-  </div>
-</div>
 
-<script>
-const SHOTS = '../2026-12-03/'
-// cam: x,y = source-pixel point at the viewport's top-left; z = zoom where 1 fits the 1440px screenshot to the window
-const SCENES = [
-  { start: 4.0, end: 8.8, img: 'models.png', url: 'printbench.local/models', kicker: 'Library',
-    head: 'Every model,<br>one place.', sub: 'Point PrintBench at your folders or NAS. STL, 3MF, OBJ and PLY files are scanned, thumbnailed and ready to browse.',
-    from: { x: 0, y: 0, z: 1 }, to: { x: 260, y: 360, z: 1.22 } },
-  { start: 8.8, end: 13.6, img: 'quick-search.png', url: 'printbench.local', kicker: 'Search',
-    head: 'Find it in<br>a keystroke.', sub: 'Press ⌘K and jump straight to the model, tag or search you need.',
-    from: { x: 0, y: 0, z: 1 }, to: { x: 200, y: 70, z: 1.38 } },
-  { start: 13.6, end: 18.4, img: 'model-3d-viewer.png', url: 'printbench.local/models/gridfinity-bin-3x2', kicker: 'Preview',
-    head: 'Check it in 3D<br>before you print.', sub: 'Spin any model in the browser, with its size, creator, licence and tags alongside.',
-    from: { x: 0, y: 0, z: 1 }, to: { x: 270, y: 180, z: 1.3 } },
-  { start: 18.4, end: 23.2, img: 'dashboard-simulated-printer.png', url: 'printbench.local', kicker: 'Printing',
-    head: 'Keep the queue<br>moving.', sub: 'Collect print requests, see what is on the printer right now, and log every print.',
-    from: { x: 0, y: 0, z: 1 }, to: { x: 285, y: 165, z: 1.45 } },
-  { start: 23.2, end: 28.0, img: 'filament-spools.png', url: 'printbench.local/filaments', kicker: 'Filament',
-    head: 'Know what is<br>left on the spool.', sub: 'Track every spool, where it lives and how much is left after each print.',
-    from: { x: 0, y: 0, z: 1 }, to: { x: 280, y: 150, z: 1.25 } },
-]
-const DURATION = 32.5
-const WIN_W = 1100, VIEW_H = 700, BASE = WIN_W / 1440
+    <script>
+      const SHOTS = '../2026-12-03/'
+      // cam: x,y = source-pixel point at the viewport's top-left; z = zoom where 1 fits the 1440px screenshot to the window
+      const SCENES = [
+        {
+          start: 4.0,
+          end: 8.8,
+          img: 'models.png',
+          url: 'printbench.local/models',
+          kicker: 'Library',
+          head: 'Every model,<br>one place.',
+          sub: 'Point PrintBench at your folders or NAS. STL, 3MF, OBJ and PLY files are scanned, thumbnailed and ready to browse.',
+          from: { x: 0, y: 0, z: 1 },
+          to: { x: 260, y: 360, z: 1.22 },
+        },
+        {
+          start: 8.8,
+          end: 13.6,
+          img: 'quick-search.png',
+          url: 'printbench.local',
+          kicker: 'Search',
+          head: 'Find it in<br>a keystroke.',
+          sub: 'Press ⌘K and jump straight to the model, tag or search you need.',
+          from: { x: 0, y: 0, z: 1 },
+          to: { x: 200, y: 70, z: 1.38 },
+        },
+        {
+          start: 13.6,
+          end: 18.4,
+          img: 'model-3d-viewer.png',
+          url: 'printbench.local/models/gridfinity-bin-3x2',
+          kicker: 'Preview',
+          head: 'Check it in 3D<br>before you print.',
+          sub: 'Spin any model in the browser, with its size, creator, licence and tags alongside.',
+          from: { x: 0, y: 0, z: 1 },
+          to: { x: 270, y: 180, z: 1.3 },
+        },
+        {
+          start: 18.4,
+          end: 23.2,
+          img: 'dashboard-simulated-printer.png',
+          url: 'printbench.local',
+          kicker: 'Printing',
+          head: 'Keep the queue<br>moving.',
+          sub: 'Collect print requests, see what is on the printer right now, and log every print.',
+          from: { x: 0, y: 0, z: 1 },
+          to: { x: 285, y: 165, z: 1.45 },
+        },
+        {
+          start: 23.2,
+          end: 28.0,
+          img: 'filament-spools.png',
+          url: 'printbench.local/filaments',
+          kicker: 'Filament',
+          head: 'Know what is<br>left on the spool.',
+          sub: 'Track every spool, where it lives and how much is left after each print.',
+          from: { x: 0, y: 0, z: 1 },
+          to: { x: 280, y: 150, z: 1.25 },
+        },
+      ]
+      const DURATION = 32.5
+      const WIN_W = 1100,
+        VIEW_H = 700,
+        BASE = WIN_W / 1440
 
-const host = document.getElementById('scenes')
-for (const s of SCENES) {
-  const el = document.createElement('div')
-  el.className = 'scene'
-  el.innerHTML = `
+      const host = document.getElementById('scenes')
+      for (const s of SCENES) {
+        const el = document.createElement('div')
+        el.className = 'scene'
+        el.innerHTML = `
     <div class="caption">
       <div class="kicker grad">${s.kicker}</div>
       <div class="head">${s.head}</div>
@@ -135,95 +369,114 @@ for (const s of SCENES) {
       </div>
       <div class="viewport"><img src="${SHOTS}${s.img}"></div>
     </div>`
-  host.appendChild(el)
-  s.el = el
-  s.parts = [...el.querySelectorAll('.kicker, .head, .sub')]
-  s.win = el.querySelector('.window')
-  s.img = el.querySelector('img')
-}
+        host.appendChild(el)
+        s.el = el
+        s.parts = [...el.querySelectorAll('.kicker, .head, .sub')]
+        s.win = el.querySelector('.window')
+        s.img = el.querySelector('img')
+      }
 
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
-const lerp = (a, b, t) => a + (b - a) * t
-const outCubic = t => 1 - Math.pow(1 - t, 3)
-const inOutCubic = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-const inCubic = t => t * t * t
-// progress of t through [a, b], eased
-const seg = (t, a, b, ease = outCubic) => ease(clamp((t - a) / (b - a)))
+      const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+      const lerp = (a, b, t) => a + (b - a) * t
+      const outCubic = (t) => 1 - Math.pow(1 - t, 3)
+      const inOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+      const inCubic = (t) => t * t * t
+      // progress of t through [a, b], eased
+      const seg = (t, a, b, ease = outCubic) => ease(clamp((t - a) / (b - a)))
 
-function render(t) {
-  // background drift
-  const gA = document.getElementById('glowA'), gB = document.getElementById('glowB')
-  gA.style.transform = `translate(${-300 + Math.sin(t * .35) * 220}px, ${-500 + Math.cos(t * .27) * 160}px)`
-  gB.style.transform = `translate(${1100 + Math.cos(t * .3) * 240}px, ${300 + Math.sin(t * .22) * 180}px)`
-  document.getElementById('grid').style.transform = `translate(${(t * 12) % 64}px, ${(t * 8) % 64}px)`
+      function render(t) {
+        // background drift
+        const gA = document.getElementById('glowA'),
+          gB = document.getElementById('glowB')
+        gA.style.transform = `translate(${-300 + Math.sin(t * 0.35) * 220}px, ${-500 + Math.cos(t * 0.27) * 160}px)`
+        gB.style.transform = `translate(${1100 + Math.cos(t * 0.3) * 240}px, ${300 + Math.sin(t * 0.22) * 180}px)`
+        document.getElementById('grid').style.transform =
+          `translate(${(t * 12) % 64}px, ${(t * 8) % 64}px)`
 
-  // ---- intro (0 - 4.0) ----
-  const intro = document.getElementById('intro')
-  const introOut = seg(t, 3.4, 4.0, inCubic)
-  intro.style.opacity = 1 - introOut
-  intro.style.transform = `scale(${1 + introOut * .08})`
-  document.querySelectorAll('.lp').forEach((p, i) => {
-    const len = p.getTotalLength()
-    const k = seg(t, .25 + i * .18, 1.25 + i * .18, inOutCubic)
-    p.style.strokeDasharray = len
-    p.style.strokeDashoffset = len * (1 - k)
-  })
-  const tile = document.getElementById('introLogo')
-  const lk = seg(t, 0, .8)
-  tile.style.opacity = lk
-  tile.style.transform = `scale(${lerp(.8, 1, lk)})`
-  const wk = seg(t, 1.5, 2.2), tk = seg(t, 2.0, 2.7)
-  const w = document.getElementById('introWord'); w.style.opacity = wk; w.style.transform = `translateY(${(1 - wk) * 30}px)`
-  const tg = document.getElementById('introTag'); tg.style.opacity = tk; tg.style.transform = `translateY(${(1 - tk) * 24}px)`
+        // ---- intro (0 - 4.0) ----
+        const intro = document.getElementById('intro')
+        const introOut = seg(t, 3.4, 4.0, inCubic)
+        intro.style.opacity = 1 - introOut
+        intro.style.transform = `scale(${1 + introOut * 0.08})`
+        document.querySelectorAll('.lp').forEach((p, i) => {
+          const len = p.getTotalLength()
+          const k = seg(t, 0.25 + i * 0.18, 1.25 + i * 0.18, inOutCubic)
+          p.style.strokeDasharray = len
+          p.style.strokeDashoffset = len * (1 - k)
+        })
+        const tile = document.getElementById('introLogo')
+        const lk = seg(t, 0, 0.8)
+        tile.style.opacity = lk
+        tile.style.transform = `scale(${lerp(0.8, 1, lk)})`
+        const wk = seg(t, 1.5, 2.2),
+          tk = seg(t, 2.0, 2.7)
+        const w = document.getElementById('introWord')
+        w.style.opacity = wk
+        w.style.transform = `translateY(${(1 - wk) * 30}px)`
+        const tg = document.getElementById('introTag')
+        tg.style.opacity = tk
+        tg.style.transform = `translateY(${(1 - tk) * 24}px)`
 
-  // ---- feature scenes ----
-  for (const s of SCENES) {
-    const visible = t >= s.start - .05 && t <= s.end + .05
-    s.el.style.display = visible ? 'block' : 'none'
-    if (!visible) continue
-    const local = t - s.start, len = s.end - s.start
-    const out = seg(t, s.end - .5, s.end, inCubic)
-    s.parts.forEach((p, i) => {
-      const k = seg(local, .1 + i * .12, .8 + i * .12)
-      p.style.opacity = k * (1 - out)
-      p.style.transform = `translateX(${(1 - k) * -40 - out * 40}px)`
-    })
-    const wk = seg(local, 0, .8)
-    s.win.style.opacity = wk * (1 - out)
-    s.win.style.transform = `perspective(2400px) translateY(${(1 - wk) * 90 - out * 40}px) rotateY(${lerp(-8, -3, wk)}deg) scale(${lerp(.94, 1, wk) - out * .03})`
-    // camera: hold briefly, then glide
-    const ck = seg(local, .6, len - .3, inOutCubic)
-    const x = lerp(s.from.x, s.to.x, ck), y = lerp(s.from.y, s.to.y, ck), z = lerp(s.from.z, s.to.z, ck)
-    const sc = BASE * z
-    s.img.style.transform = `translate(${-x * sc}px, ${-y * sc}px) scale(${sc})`
-  }
+        // ---- feature scenes ----
+        for (const s of SCENES) {
+          const visible = t >= s.start - 0.05 && t <= s.end + 0.05
+          s.el.style.display = visible ? 'block' : 'none'
+          if (!visible) continue
+          const local = t - s.start,
+            len = s.end - s.start
+          const out = seg(t, s.end - 0.5, s.end, inCubic)
+          s.parts.forEach((p, i) => {
+            const k = seg(local, 0.1 + i * 0.12, 0.8 + i * 0.12)
+            p.style.opacity = k * (1 - out)
+            p.style.transform = `translateX(${(1 - k) * -40 - out * 40}px)`
+          })
+          const wk = seg(local, 0, 0.8)
+          s.win.style.opacity = wk * (1 - out)
+          s.win.style.transform = `perspective(2400px) translateY(${(1 - wk) * 90 - out * 40}px) rotateY(${lerp(-8, -3, wk)}deg) scale(${lerp(0.94, 1, wk) - out * 0.03})`
+          // camera: hold briefly, then glide
+          const ck = seg(local, 0.6, len - 0.3, inOutCubic)
+          const x = lerp(s.from.x, s.to.x, ck),
+            y = lerp(s.from.y, s.to.y, ck),
+            z = lerp(s.from.z, s.to.z, ck)
+          const sc = BASE * z
+          s.img.style.transform = `translate(${-x * sc}px, ${-y * sc}px) scale(${sc})`
+        }
 
-  // ---- outro ----
-  const outro = document.getElementById('outro')
-  const ok = seg(t, 28.0, 28.8)
-  outro.style.display = t >= 27.9 ? 'block' : 'none'
-  const ol = document.getElementById('outroLogo'); ol.style.opacity = ok; ol.style.transform = `scale(${lerp(.7, 1, ok)}) rotate(${(1 - ok) * -12}deg)`
-  const items = ['outroWord', 'outroTag', 'outroChips', 'outroUrl']
-  items.forEach((id, i) => {
-    const k = seg(t, 28.4 + i * .25, 29.1 + i * .25)
-    const el = document.getElementById(id); el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * 26}px)`
-  })
-  const fade = seg(t, DURATION - .6, DURATION, t => t)
-  document.getElementById('stage').style.opacity = 1 - fade
-}
+        // ---- outro ----
+        const outro = document.getElementById('outro')
+        const ok = seg(t, 28.0, 28.8)
+        outro.style.display = t >= 27.9 ? 'block' : 'none'
+        const ol = document.getElementById('outroLogo')
+        ol.style.opacity = ok
+        ol.style.transform = `scale(${lerp(0.7, 1, ok)}) rotate(${(1 - ok) * -12}deg)`
+        const items = ['outroWord', 'outroTag', 'outroChips', 'outroUrl']
+        items.forEach((id, i) => {
+          const k = seg(t, 28.4 + i * 0.25, 29.1 + i * 0.25)
+          const el = document.getElementById(id)
+          el.style.opacity = k
+          el.style.transform = `translateY(${(1 - k) * 26}px)`
+        })
+        const fade = seg(t, DURATION - 0.6, DURATION, (t) => t)
+        document.getElementById('stage').style.opacity = 1 - fade
+      }
 
-window.DURATION = DURATION
-window.render = render
-window.ready = Promise.all([...document.images].map(i => i.decode())).then(() => document.fonts.ready)
+      window.DURATION = DURATION
+      window.render = render
+      window.ready = Promise.all([...document.images].map((i) => i.decode())).then(
+        () => document.fonts.ready,
+      )
 
-// preview in a normal browser: play in real time
-if (!navigator.webdriver) {
-  const t0 = performance.now()
-  const loop = () => { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop) }
-  window.ready.then(loop)
-} else {
-  render(0)
-}
-</script>
-</body>
+      // preview in a normal browser: play in real time
+      if (!navigator.webdriver) {
+        const t0 = performance.now()
+        const loop = () => {
+          render(((performance.now() - t0) / 1000) % DURATION)
+          requestAnimationFrame(loop)
+        }
+        window.ready.then(loop)
+      } else {
+        render(0)
+      }
+    </script>
+  </body>
 </html>

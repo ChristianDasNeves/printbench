@@ -11,7 +11,11 @@ const repo = resolve(here, '../..')
 const { chromium } = await import(pathToFileURL(join(repo, 'node_modules/playwright/index.mjs')))
 
 const FPS = 30
-const out = resolve(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : join(here, '../printbench-intro.webm'))
+const out = resolve(
+  process.argv[2] && !process.argv[2].startsWith('--')
+    ? process.argv[2]
+    : join(here, '../printbench-intro.webm'),
+)
 const stills = process.argv.includes('--stills')
 
 const cache = join(homedir(), 'Library/Caches/ms-playwright')
@@ -19,7 +23,10 @@ const ffDir = readdirSync(cache).find((d) => d.startsWith('ffmpeg'))
 const ffmpeg = process.env.FFMPEG ?? join(cache, ffDir, 'ffmpeg-mac')
 
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 })
+const page = await browser.newPage({
+  viewport: { width: 1920, height: 1080 },
+  deviceScaleFactor: 1,
+})
 await page.goto(pathToFileURL(join(here, 'index.html')).href)
 await page.evaluate(() => window.ready)
 const duration = await page.evaluate(() => window.DURATION)
@@ -37,13 +44,41 @@ if (stills) {
 }
 
 // Playwright's ffmpeg build only reads image sequences through image2pipe on the pipe: protocol.
-const enc = spawn(ffmpeg, [
-  '-y', '-loglevel', 'error',
-  '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', 'pipe:0',
-  '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '22', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2',
-  '-pix_fmt', 'yuv420p', out,
-], { stdio: ['pipe', 'inherit', 'inherit'] })
-const done = new Promise((res, rej) => enc.on('close', (c) => (c === 0 ? res() : rej(new Error('ffmpeg exit ' + c)))))
+const enc = spawn(
+  ffmpeg,
+  [
+    '-y',
+    '-loglevel',
+    'error',
+    '-f',
+    'image2pipe',
+    '-c:v',
+    'mjpeg',
+    '-framerate',
+    String(FPS),
+    '-i',
+    'pipe:0',
+    '-c:v',
+    'libvpx-vp9',
+    '-b:v',
+    '0',
+    '-crf',
+    '22',
+    '-row-mt',
+    '1',
+    '-deadline',
+    'good',
+    '-cpu-used',
+    '2',
+    '-pix_fmt',
+    'yuv420p',
+    out,
+  ],
+  { stdio: ['pipe', 'inherit', 'inherit'] },
+)
+const done = new Promise((res, rej) =>
+  enc.on('close', (c) => (c === 0 ? res() : rej(new Error('ffmpeg exit ' + c)))),
+)
 
 const frames = Math.round(duration * FPS)
 for (let f = 0; f < frames; f++) {

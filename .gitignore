@@ -49,3 +49,7 @@ playwright-report/
 
 # Output of `npm run screenshots`.
 /docs-screenshots/
+
+# Promo reels: recorded footage and rendered videos are regenerated, not committed.
+/promo/footage/out/
+/promo/out/
