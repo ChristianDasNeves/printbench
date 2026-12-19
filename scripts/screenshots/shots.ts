@@ -278,8 +278,9 @@ const historyToTop = (page: Page) =>
   })
 
 /**
- * Blink cameras beside Bambu prints. Taken last, once the worker has stopped
- * and seedCameras has run, so nothing tries to reach Bambu or Blink.
+ * Blink cameras beside Bambu prints. Taken last, once seedCameras has run. The
+ * sample instance holds the Bambu and Blink monitors' leases, so nothing tries
+ * to reach either service.
  */
 export function cameraShots(models: Record<string, string>): Shot[] {
   const model = (name: string) => models[name] ?? `/models/missing-${name}`
@@ -295,7 +296,7 @@ export function cameraShots(models: Record<string, string>): Shot[] {
       file: 'guide/dashboard-camera.png',
       url: '/',
       element: (page) => page.locator('section[aria-labelledby="printer-status-heading"]'),
-      act: (page) => page.getByAltText('Camera picture of Bambu P1S').waitFor(),
+      act: (page) => page.getByAltText('Camera picture of Workshop printer').waitFor(),
     },
     {
       file: 'guide/print-history-camera.png',

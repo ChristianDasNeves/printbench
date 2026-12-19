@@ -12,9 +12,9 @@
 import { createHash } from 'node:crypto'
 import { asc, eq, sql } from 'drizzle-orm'
 import sharp from 'sharp'
-import { encryptSecret, getPreviewStore } from '@pb/core'
-import { seedCameraJob, storeCameraPicture } from '@pb/core/camera-pictures'
 import { schema, type Database } from '@pb/db'
+import { createSpool, encryptSecret, getPreviewStore, reconcilePrintUsage } from '@pb/core'
+import { seedCameraJob, storeCameraPicture } from '@pb/core/camera-pictures'
 import { renderPhoto } from '@pb/mesh'
 import { createThrowawayAccount } from '../lib/throwaway-account'
 
@@ -206,23 +206,216 @@ export async function seed(db: Database, userId: string) {
     },
   ])
 
+  await seedFilament(db, userId)
+  await seedPrinter(db)
+
   /** The address of each model's page, by name. */
   return Object.fromEntries(models.map((model) => [model.name, `/models/${stableId(model.path)}`]))
 }
 
 /**
- * Bambu Cloud and a Blink camera, for the camera screenshots.
+ * Six spools on two shelves and a dry box, one of them low, with the sample
+ * prints drawn from them so each spool has a usage history.
+ */
+async function seedFilament(db: Database, userId: string) {
+  // `name` is the product line; the app adds the colour after it.
+  // `remaining` is what is left after the sample prints in `printed` drew from the spool.
+  const spools = [
+    {
+      label: 'Shelf A1',
+      location: 'Shelf A',
+      brand: 'Prusament',
+      name: 'Prusament PLA',
+      colour: 'Galaxy Black',
+      material: 'PLA',
+      hex: '#1f1f24',
+      remaining: 454,
+      printed: ['Torus Knot Pendant'],
+    },
+    {
+      label: 'Shelf A2',
+      location: 'Shelf A',
+      brand: 'Polymaker',
+      name: 'PolyTerra PLA',
+      colour: 'Sage Green',
+      material: 'PLA',
+      hex: '#8fa98a',
+      remaining: 560,
+      printed: [],
+    },
+    {
+      label: 'Dry box',
+      location: 'Dry box',
+      brand: 'Bambu Lab',
+      name: 'PETG HF',
+      colour: 'Orange',
+      material: 'PETG',
+      hex: '#f07a1f',
+      remaining: 313,
+      printed: ['Spool Holder', 'Cable Clips'],
+    },
+    {
+      label: 'Shelf B1',
+      location: 'Shelf B',
+      brand: 'eSun',
+      name: 'PLA+',
+      colour: 'Bone White',
+      material: 'PLA',
+      hex: '#ece6d6',
+      remaining: 893,
+      printed: ['Chess Pawn'],
+    },
+    // Below its 100 g low-stock threshold, so the list shows a warning.
+    {
+      label: 'Shelf B2',
+      location: 'Shelf B',
+      brand: 'Overture',
+      name: 'Silk PLA',
+      colour: 'Gold',
+      material: 'PLA',
+      hex: '#d4a531',
+      remaining: 30,
+      printed: ['Spiral Vase'],
+    },
+    {
+      label: 'Shelf B3',
+      location: 'Shelf B',
+      brand: 'Sunlu',
+      name: 'PLA Meta',
+      colour: 'Teal',
+      material: 'PLA',
+      hex: '#21a39a',
+      remaining: 621,
+      printed: [],
+    },
+  ]
+
+  const runs = await db
+    .select({
+      id: schema.printRuns.id,
+      status: schema.printRuns.status,
+      grams: schema.printRuns.filamentUsedG,
+      at: schema.printRuns.createdAt,
+      model: schema.models.name,
+    })
+    .from(schema.printRuns)
+    .innerJoin(schema.models, eq(schema.models.id, schema.printRuns.modelId))
+
+  for (const [
+    index,
+    { label, location, brand, name, colour, material, hex, remaining, printed },
+  ] of spools.entries()) {
+    const used = runs.filter((run) => printed.includes(run.model))
+    const opening = remaining + used.reduce((sum, run) => sum + Number(run.grams), 0)
+    const spoolId = await createSpool(
+      db,
+      {
+        filament: { name, brand, material, colorName: colour, colorHex: hex, diameterMm: 1.75 },
+        label,
+        location,
+        nominalWeightG: 1000,
+        remainingG: opening,
+        purchaseCost: 24.99,
+        lowStockG: 100,
+      },
+      userId,
+    )
+    for (const run of used) {
+      await db.transaction((tx) =>
+        reconcilePrintUsage(
+          tx,
+          run.id,
+          [{ spoolId, grams: Number(run.grams) }],
+          run.status,
+          run.status,
+          userId,
+        ),
+      )
+      await db
+        .update(schema.filamentStockChanges)
+        .set({ createdAt: run.at })
+        .where(eq(schema.filamentStockChanges.printRunId, run.id))
+    }
+    // Spools list in the order they were added, and their history shows dates.
+    const added = new Date(daysAgo(30).getTime() + index * 60_000)
+    await db
+      .update(schema.filamentSpools)
+      .set({ createdAt: added, updatedAt: added })
+      .where(eq(schema.filamentSpools.id, spoolId))
+    await db
+      .update(schema.filamentStockChanges)
+      .set({ createdAt: added })
+      .where(
+        sql`${schema.filamentStockChanges.spoolId} = ${spoolId} AND ${schema.filamentStockChanges.kind} = 'opening'`,
+      )
+  }
+  await db.update(schema.filaments).set({ createdAt: daysAgo(30), updatedAt: daysAgo(30) })
+}
+
+/**
+ * A Bambu Lab printer partway through a print, so the dashboard shows printer
+ * status. Written straight into the monitor's tables: the sample instance holds
+ * the monitor's lease (see instance.ts), so the worker never signs in to Bambu
+ * Cloud with this placeholder and never overwrites the status. The timestamps
+ * are refreshed while the instance runs, because the dashboard treats a status
+ * older than a minute and a half as stale.
+ */
+/** Bambu's id for the seeded printer's current job, which its camera pictures are filed under. */
+const SAMPLE_JOB_ID = 'sample-gridfinity'
+
+export async function seedPrinter(db: Database) {
+  const [connection] = await db
+    .insert(schema.bambuCloudConnection)
+    .values({
+      id: 'instance',
+      mqttUsername: 'u_sample',
+      credentials: encryptSecret('sample-instance-placeholder'),
+    })
+    .returning()
+  const [printer] = await db
+    .insert(schema.bambuCloudPrinters)
+    .values({
+      serial: '0309CA000000000',
+      name: 'Workshop printer',
+      model: 'Bambu Lab A1 mini',
+      selected: true,
+      watchedSince: daysAgo(5),
+    })
+    .returning()
+  await db.insert(schema.bambuCloudStatus).values({
+    printerId: printer!.id,
+    connectionGeneration: connection!.generation,
+    availability: 'online',
+    snapshot: {
+      state: 'printing',
+      jobName: 'Gridfinity Bin 3x2',
+      jobId: SAMPLE_JOB_ID,
+      progress: 62,
+      minutesRemaining: 47,
+    },
+    reportAt: new Date(),
+    updatedAt: new Date(),
+  })
+}
+
+/** Keeps the seeded printer status fresh, as a running monitor would. */
+export async function refreshPrinter(db: Database) {
+  await db.update(schema.bambuCloudStatus).set({ reportAt: new Date(), updatedAt: new Date() })
+}
+
+/**
+ * A Blink camera beside the seeded Bambu printer, for the camera screenshots.
  *
- * Seeded last, after the worker has stopped: with it running, the Bambu and
- * Blink monitors would try to sign in with these placeholder credentials.
- * Status rows are stamped with the real clock (`live`), because the server
- * judges freshness by it; everything the page prints is dated from NOW.
+ * Seeded after the other screens are taken, so only the camera shots show
+ * pictures. The Blink monitor never runs against these placeholder
+ * credentials: the sample instance holds its lease, as it does the Bambu
+ * monitor's (instance.ts).
  *
  * The "camera pictures" are the sample models' own thumbnails on a plain
  * backdrop, revealed from the bottom up as the print progresses, so they are
  * the same on every run.
  */
-export async function seedCameras(db: Database, live: Date) {
+export async function seedCameras(db: Database) {
   async function thumbnailOf(model: string) {
     const [row] = await db
       .execute<{ thumb_key: string }>(
@@ -262,36 +455,11 @@ export async function seedCameras(db: Database, live: Date) {
     return rendition
   }
 
-  await db.insert(schema.bambuCloudConnection).values({
-    id: 'instance',
-    mqttUsername: 'u_1000001',
-    credentials: encryptSecret('placeholder'),
-  })
   const [printer] = await db
-    .insert(schema.bambuCloudPrinters)
-    .values({ serial: 'SAMPLEP1S0001', name: 'Bambu P1S', model: 'P1S', selected: true })
-    .returning()
-  const [connection] = await db.select().from(schema.bambuCloudConnection)
-  await db.insert(schema.bambuCloudStatus).values({
-    printerId: printer!.id,
-    connectionGeneration: connection!.generation,
-    availability: 'online',
-    snapshot: {
-      state: 'printing',
-      jobName: 'Rocket Shelf Ornament',
-      jobId: 'sample-rocket',
-      progress: 62,
-      minutesRemaining: 48,
-    },
-    reportAt: live,
-    offline: false,
-    updatedAt: live,
-  })
-  // Admin → Printers says the worker has stopped unless it has been seen lately.
-  await db
-    .insert(schema.processStatus)
-    .values({ source: 'worker', startedAt: live, seenAt: live, info: {} })
-    .onConflictDoUpdate({ target: schema.processStatus.source, set: { seenAt: live, info: {} } })
+    .select()
+    .from(schema.bambuCloudPrinters)
+    .where(eq(schema.bambuCloudPrinters.selected, true))
+  if (!printer) throw new Error('seedPrinter must run before seedCameras')
 
   await db.insert(schema.blinkConnection).values({
     id: 'instance',
@@ -312,7 +480,7 @@ export async function seedCameras(db: Database, live: Date) {
         kind: 'default',
         productType: 'catalina_indoor',
         name: 'Printer cam',
-        bambuPrinterId: printer!.id,
+        bambuPrinterId: printer.id,
         intervalMin: 10,
         onBattery: false,
         battery: 'ok',
@@ -331,14 +499,14 @@ export async function seedCameras(db: Database, live: Date) {
     ])
     .returning()
 
-  const rocket = await thumbnailOf('Rocket Shelf Ornament')
-  const [rocketJob] = await db
+  const bin = await thumbnailOf('Gridfinity Bin 3x2')
+  const [binJob] = await db
     .insert(schema.printCameraJobs)
     .values({
-      bambuPrinterId: printer!.id,
-      printerName: 'Bambu P1S',
-      jobKey: 'bambu:sample-rocket',
-      jobName: 'Rocket Shelf Ornament',
+      bambuPrinterId: printer.id,
+      printerName: printer.name,
+      jobKey: `bambu:${SAMPLE_JOB_ID}`,
+      jobName: 'Gridfinity Bin 3x2',
       startedAt: new Date(NOW.getTime() - 80 * 60_000),
     })
     .returning()
@@ -349,10 +517,10 @@ export async function seedCameras(db: Database, live: Date) {
   ] as const) {
     await storeCameraPicture(db, {
       cameraId: camera!.id,
-      jobId: rocketJob!.id,
+      jobId: binJob!.id,
       moment,
       progress,
-      rendition: await frame(rocket, progress),
+      rendition: await frame(bin, progress),
       takenAt: new Date(NOW.getTime() - minutesAgo * 60_000),
     })
   }
@@ -375,7 +543,7 @@ export async function seedCameras(db: Database, live: Date) {
   // Attached to the logged Torus Knot Pendant print, so its history shows the pictures.
   const pendantStart = daysAgo(5)
   const pendantJob = await seedCameraJob(db, {
-    printerName: 'Bambu P1S',
+    printerName: printer.name,
     jobName: 'Torus Knot Pendant',
     startedAt: pendantStart,
     endedAt: new Date(pendantStart.getTime() + 145 * 60_000),
@@ -400,7 +568,7 @@ export async function seedCameras(db: Database, live: Date) {
   // Not logged yet, so the Cable Clips page offers it when logging a print.
   const clipsStart = daysAgo(1)
   await seedCameraJob(db, {
-    printerName: 'Bambu P1S',
+    printerName: printer.name,
     jobName: 'cable_clip_8mm',
     startedAt: clipsStart,
     endedAt: new Date(clipsStart.getTime() + 38 * 60_000),
