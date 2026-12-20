@@ -192,36 +192,7 @@ export function ApiTokenSettings({
         </button>
       </form>
 
-      {created && (
-        <div className="grid gap-2">
-          <label className="grid gap-1 text-sm">
-            New token
-            <input
-              value={created.token}
-              readOnly
-              autoComplete="off"
-              spellCheck={false}
-              onFocus={(event) => event.target.select()}
-              className="w-full rounded-md border border-[var(--color-border)] bg-transparent p-2 font-mono"
-            />
-          </label>
-          <p className="text-sm">Copy this token now. PrintBench only shows it once.</p>
-          <button
-            type="button"
-            className={buttonClass + ' justify-self-start'}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(created.token)
-                setMessage('Token copied.')
-              } catch {
-                setMessage('Select the token and copy it using your browser.')
-              }
-            }}
-          >
-            Copy token
-          </button>
-        </div>
-      )}
+      {created && <NewApiToken key={created.id} token={created.token} />}
 
       {tokens.length > 0 && (
         <ul className="divide-y divide-[var(--color-border)]">
@@ -277,5 +248,43 @@ export function ApiTokenSettings({
         </p>
       )}
     </section>
+  )
+}
+
+function NewApiToken({ token }: { token: string }) {
+  const [copyStatus, setCopyStatus] = useState('')
+
+  async function copyToken() {
+    try {
+      await navigator.clipboard.writeText(token)
+      setCopyStatus('Token copied.')
+    } catch {
+      setCopyStatus('Select the token and copy it using your browser.')
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <label className="grid gap-1 text-sm">
+        New token
+        <input
+          value={token}
+          readOnly
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={(event) => event.target.select()}
+          className="w-full rounded-md border border-[var(--color-border)] bg-transparent p-2 font-mono"
+        />
+      </label>
+      <p className="text-sm">Copy this token now. PrintBench only shows it once.</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" className={buttonClass} onClick={copyToken}>
+          Copy token
+        </button>
+        <p role="status" className="text-sm">
+          {copyStatus}
+        </p>
+      </div>
+    </div>
   )
 }
