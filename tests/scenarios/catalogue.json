@@ -667,6 +667,15 @@
       "bug": "e025e9d"
     },
     {
+      "id": "BUG-3351da3",
+      "title": "Every nightly backup warned about a missing photo folder on an instance with no photographs",
+      "persona": "admin",
+      "tier": "nightly",
+      "deployments": ["nas", "compose"],
+      "source": "3351da3",
+      "bug": "3351da3"
+    },
+    {
       "id": "BUG-4bb9531",
       "title": "Connecting MakerWorld failed because the worker lacked the encryption secret",
       "persona": "member",
@@ -738,6 +747,15 @@
       "bug": "b16b8da"
     },
     {
+      "id": "BUG-daf970a",
+      "title": "A signed-out visit to account settings logged an authentication error",
+      "persona": "anyone",
+      "tier": "nightly",
+      "deployments": ["nas", "compose"],
+      "source": "daf970a",
+      "bug": "daf970a"
+    },
+    {
       "id": "BUG-be319aa",
       "title": "Interrupted library scans remained marked as running",
       "persona": "admin",
@@ -781,6 +799,15 @@
       "deployments": ["nas", "compose"],
       "source": "da9fef7",
       "bug": "da9fef7"
+    },
+    {
+      "id": "BUG-2cb3789",
+      "title": "Every web and worker start logged a pg deprecation warning as an error",
+      "persona": "admin",
+      "tier": "nightly",
+      "deployments": ["nas", "compose"],
+      "source": "2cb3789",
+      "bug": "2cb3789"
     },
     {
       "id": "BUG-189",
