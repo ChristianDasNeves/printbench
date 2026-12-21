@@ -23,6 +23,23 @@ const EXPIRY_LABELS: Record<ExpiryChoice, string> = {
   never: 'Never',
 }
 
+type ScopeResource = Scope extends `${infer Resource}:${string}` ? Resource : never
+
+const SCOPE_GROUPS = {
+  model: 'Models',
+  library: 'Libraries',
+  like: 'Likes',
+  queue: 'Print queue',
+  print: 'Print history',
+  filament: 'Filament',
+  printer: 'Printers',
+  health: 'Library health',
+  user: 'Accounts',
+  settings: 'System settings',
+  diagnostics: 'Diagnostics',
+  webhook: 'Webhooks',
+} satisfies Record<ScopeResource, string>
+
 const buttonClass =
   'rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-medium disabled:opacity-50'
 const fieldClass = 'rounded-md border border-[var(--color-border)] bg-transparent px-3 py-2'
@@ -164,23 +181,36 @@ export function ApiTokenSettings({
               </button>
             ))}
           </div>
-          <div className="grid gap-1 sm:grid-cols-2">
-            {availableScopes.map((scope) => (
-              <label key={scope} className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={selected.has(scope)}
-                  onChange={(event) => toggle(scope, event.target.checked)}
-                />
-                <span>
-                  <code className="font-mono">{scope}</code>
-                  <span className="block text-[var(--color-ink-muted)]">
-                    {SCOPES[scope].description}
-                  </span>
-                </span>
-              </label>
-            ))}
+          <div className="grid items-start gap-2 sm:grid-cols-2">
+            {Object.entries(SCOPE_GROUPS).map(([resource, label]) => {
+              const scopes = availableScopes.filter((scope) => scope.startsWith(resource + ':'))
+              if (scopes.length === 0) return null
+
+              return (
+                <fieldset
+                  key={resource}
+                  className="grid gap-2 rounded-md border border-[var(--color-border)] px-3 pb-3"
+                >
+                  <legend className="px-1 text-sm font-medium">{label}</legend>
+                  {scopes.map((scope) => (
+                    <label key={scope} className="flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={selected.has(scope)}
+                        onChange={(event) => toggle(scope, event.target.checked)}
+                      />
+                      <span>
+                        <code className="font-mono">{scope}</code>
+                        <span className="block text-[var(--color-ink-muted)]">
+                          {SCOPES[scope].description}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )
+            })}
           </div>
         </fieldset>
 
@@ -192,36 +222,7 @@ export function ApiTokenSettings({
         </button>
       </form>
 
-      {created && (
-        <div className="grid gap-2">
-          <label className="grid gap-1 text-sm">
-            New token
-            <input
-              value={created.token}
-              readOnly
-              autoComplete="off"
-              spellCheck={false}
-              onFocus={(event) => event.target.select()}
-              className="w-full rounded-md border border-[var(--color-border)] bg-transparent p-2 font-mono"
-            />
-          </label>
-          <p className="text-sm">Copy this token now. PrintBench only shows it once.</p>
-          <button
-            type="button"
-            className={buttonClass + ' justify-self-start'}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(created.token)
-                setMessage('Token copied.')
-              } catch {
-                setMessage('Select the token and copy it using your browser.')
-              }
-            }}
-          >
-            Copy token
-          </button>
-        </div>
-      )}
+      {created && <NewApiToken key={created.id} token={created.token} />}
 
       {tokens.length > 0 && (
         <ul className="divide-y divide-[var(--color-border)]">
@@ -277,5 +278,43 @@ export function ApiTokenSettings({
         </p>
       )}
     </section>
+  )
+}
+
+function NewApiToken({ token }: { token: string }) {
+  const [copyStatus, setCopyStatus] = useState('')
+
+  async function copyToken() {
+    try {
+      await navigator.clipboard.writeText(token)
+      setCopyStatus('Token copied.')
+    } catch {
+      setCopyStatus('Select the token and copy it using your browser.')
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <label className="grid gap-1 text-sm">
+        New token
+        <input
+          value={token}
+          readOnly
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={(event) => event.target.select()}
+          className="w-full rounded-md border border-[var(--color-border)] bg-transparent p-2 font-mono"
+        />
+      </label>
+      <p className="text-sm">Copy this token now. PrintBench only shows it once.</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" className={buttonClass} onClick={copyToken}>
+          Copy token
+        </button>
+        <p role="status" className="text-sm">
+          {copyStatus}
+        </p>
+      </div>
+    </div>
   )
 }
