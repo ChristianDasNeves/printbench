@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/6xwqYj4Rh"><img src=".github/assets/discord.svg"></a>
+  <a href="https://discord.gg/6xwqYj4Rh"><img src="https://img.shields.io/badge/Join_the_PrintBench_Discord-5865F2?style=flat-square&amp;logo=discord&amp;logoColor=white" alt="Join the PrintBench Discord"></a>
 </p>
 
 <p align="center">
