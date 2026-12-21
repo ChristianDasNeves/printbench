@@ -1,4 +1,5 @@
-import { requireUser } from '@pb/auth'
+import { redirect } from 'next/navigation'
+import { getSessionUser } from '@pb/auth'
 import { getSettings, isDemoMode } from '@pb/core'
 import { scopesForRole } from '@pb/api/scopes'
 import { allowedExpiryChoices, listApiTokens } from '@pb/auth/api-tokens'
@@ -19,7 +20,14 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Account settings' }
 
 export default async function AccountSettingsPage() {
-  const user = await requireUser()
+  /*
+   * The (app) layout already sends a signed-out visitor to /login, but Next
+   * renders this page alongside it rather than after it. Throwing here would
+   * not change where the visitor ends up; it would only log an
+   * UnauthenticatedError for every expired session that lands on this page.
+   */
+  const user = await getSessionUser()
+  if (!user) redirect('/login')
 
   /*
    * Everything on this page belongs to one person: a password, API and browser
