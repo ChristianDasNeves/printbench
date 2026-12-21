@@ -1,5 +1,5 @@
 // @covers SETUP-001 ACCOUNT-001 SCAN-001 BROWSE-001 BROWSE-002 MOVE-001 DELETE-001 UPLOAD-001 USER-003
-// @bug 609569b b16b8da 9224bfd
+// @bug 609569b b16b8da 9224bfd daf970a
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -62,6 +62,35 @@ test('existing authentication checks against the production web server', async (
       timeout: 60_000,
     })
   } finally {
+    await pool.end()
+  }
+})
+
+/*
+ * The (app) layout redirects a signed-out visitor, but Next renders each page
+ * alongside it. A page that threw on a missing session still redirected, and
+ * also logged an UnauthenticatedError that Diagnostics showed as a fault.
+ */
+test('signed-out visits to account settings redirect without logging an error', async () => {
+  const { db, pool } = createDb()
+  // An account must exist, or the layout sends everyone to first-run setup.
+  const email = `signed-out-${randomUUID()}@example.test`
+  try {
+    await createThrowawayAccount(db, { name: 'Settings owner', email, password: randomUUID() })
+    const since = new Date()
+    const response = await fetch('http://localhost:3000/settings', { redirect: 'manual' })
+    expect(response.status).toBe(307)
+    expect(response.headers.get('location')).toContain('/login')
+
+    // Console output reaches app_logs in a batch every two seconds; wait out two.
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    const logged = await db.execute<{ message: string }>(sql`
+      SELECT message FROM app_logs
+      WHERE source = 'web' AND at >= ${since.toISOString()}::timestamptz
+        AND message LIKE '%UnauthenticatedError%'`)
+    expect(logged.rows).toEqual([])
+  } finally {
+    await db.execute(sql`DELETE FROM "user" WHERE email = ${email}`)
     await pool.end()
   }
 })
