@@ -783,6 +783,15 @@
       "bug": "da9fef7"
     },
     {
+      "id": "BUG-2cb3789",
+      "title": "Every web and worker start logged a pg deprecation warning as an error",
+      "persona": "admin",
+      "tier": "nightly",
+      "deployments": ["nas", "compose"],
+      "source": "2cb3789",
+      "bug": "2cb3789"
+    },
+    {
       "id": "BUG-189",
       "title": "An admin could not create a reset link unless APP_URL was set",
       "persona": "admin",
