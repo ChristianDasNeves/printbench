@@ -667,6 +667,15 @@
       "bug": "e025e9d"
     },
     {
+      "id": "BUG-3351da3",
+      "title": "Every nightly backup warned about a missing photo folder on an instance with no photographs",
+      "persona": "admin",
+      "tier": "nightly",
+      "deployments": ["nas", "compose"],
+      "source": "3351da3",
+      "bug": "3351da3"
+    },
+    {
       "id": "BUG-4bb9531",
       "title": "Connecting MakerWorld failed because the worker lacked the encryption secret",
       "persona": "member",
