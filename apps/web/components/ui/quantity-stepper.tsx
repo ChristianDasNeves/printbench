@@ -12,12 +12,15 @@ import { MAX_QUANTITY, clampQuantity } from '@pb/core/requests'
 export function QuantityStepper({
   id,
   value,
+  max = MAX_QUANTITY,
   onChange,
 }: {
   id: string
   value: number
+  max?: number
   onChange: (value: number) => void
 }) {
+  const clamp = (next: number) => Math.min(clampQuantity(next), max)
   const button =
     'flex w-10 shrink-0 items-center justify-center text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink)] disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4'
 
@@ -27,7 +30,7 @@ export function QuantityStepper({
         type="button"
         aria-label="One fewer"
         disabled={value <= 1}
-        onClick={() => onChange(clampQuantity(value - 1))}
+        onClick={() => onChange(clamp(value - 1))}
         className={button}
       >
         <Minus />
@@ -38,16 +41,14 @@ export function QuantityStepper({
         inputMode="numeric"
         value={value}
         onFocus={(event) => event.target.select()}
-        onChange={(event) =>
-          onChange(clampQuantity(Number(event.target.value.replace(/\D/g, '')) || 1))
-        }
+        onChange={(event) => onChange(clamp(Number(event.target.value.replace(/\D/g, '')) || 1))}
         className="w-full min-w-0 border-x border-[var(--color-border)] bg-transparent text-center text-sm tabular-nums text-[var(--color-ink)] outline-none"
       />
       <button
         type="button"
         aria-label="One more"
-        disabled={value >= MAX_QUANTITY}
-        onClick={() => onChange(clampQuantity(value + 1))}
+        disabled={value >= max}
+        onClick={() => onChange(clamp(value + 1))}
         className={button}
       >
         <Plus />

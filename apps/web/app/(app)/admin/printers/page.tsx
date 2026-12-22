@@ -1,9 +1,8 @@
-import { desc } from 'drizzle-orm'
 import { getSessionUser } from '@pb/auth'
-import { can, getSetting } from '@pb/core'
+import { can, getSetting, listManagedPrinters } from '@pb/core'
 import { readBambuMonitorSettings } from '@pb/core/bambu-monitor'
 import { readBlinkSettings } from '@pb/core/blink-monitor'
-import { getDb, schema } from '@pb/db'
+import { getDb } from '@pb/db'
 import { PageHeader } from '@/components/shell/page-header'
 import { NotPermitted } from '@/components/shell/not-permitted'
 import { PrinterList } from './printer-list'
@@ -22,45 +21,43 @@ export default async function PrintersPage() {
   }
 
   const db = getDb()
-  const [bambu, blink, retentionDays, hosts] = await Promise.all([
+  const [bambu, blink, retentionDays, printers] = await Promise.all([
     readBambuMonitorSettings(db),
     readBlinkSettings(db),
     getSetting(db, 'cameraSnapshotRetentionDays'),
-    db
-      .select({
-        id: schema.printHosts.id,
-        name: schema.printHosts.name,
-        protocol: schema.printHosts.protocol,
-        endpoint: schema.printHosts.endpoint,
-        credentials: schema.printHosts.credentials,
-        lastSeenOk: schema.printHosts.lastSeenOk,
-      })
-      .from(schema.printHosts)
-      .orderBy(desc(schema.printHosts.createdAt)),
+    listManagedPrinters(db),
   ])
 
   return (
     <>
       <PageHeader
         title="Printers"
-        description="Manage networked printers, Bambu Cloud monitoring and Blink cameras. Send Bambu print jobs using Bambu Studio."
+        description="Every printer you own. Connecting one is optional, and lets PrintBench send it files or show what it is printing."
       />
-
-      <BambuCloudSettings settings={bambu} />
-
-      <BlinkCameraSettings settings={blink} retentionDays={retentionDays} />
 
       <PrinterList
-        hosts={hosts.map((host) => ({
-          id: host.id,
-          name: host.name,
-          protocol: host.protocol,
-          endpoint: host.endpoint,
+        printers={printers.map((printer) => ({
+          id: printer.id,
+          name: printer.name,
+          manufacturer: printer.manufacturer,
+          model: printer.model,
+          kind: printer.kind,
+          monitored: printer.monitored,
+          protocol: printer.protocol,
+          endpoint: printer.endpoint,
           // Only whether a key exists ever reaches the browser, never the key.
-          hasApiKey: host.credentials != null,
-          lastSeenOk: host.lastSeenOk?.toISOString() ?? null,
+          hasApiKey: printer.hasApiKey,
+          lastSeenOk: printer.lastSeenOk?.toISOString() ?? null,
+          openRequests: printer.openRequests,
+          prints: printer.prints,
         }))}
       />
+
+      <div className="mt-8">
+        <BambuCloudSettings settings={bambu} />
+      </div>
+
+      <BlinkCameraSettings settings={blink} retentionDays={retentionDays} />
     </>
   )
 }

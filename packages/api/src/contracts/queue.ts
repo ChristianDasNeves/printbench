@@ -7,6 +7,7 @@ import type { PrintRequestPriority, PrintRequestStatus } from '@pb/core/requests
 import { allOf, defineContract } from '../contract'
 import { pageQuerySchema, pageSchema } from '../pagination'
 import { queryList, uuidParam } from './common'
+import { printerKinds } from './printers'
 
 export const requestStatuses = allOf<PrintRequestStatus>()([
   'requested',
@@ -132,8 +133,8 @@ export const queuePrinterSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
-    /** `network` printers can also be sent files; see `/printers`. */
-    kind: z.enum(['network', 'bambu']),
+    /** What PrintBench can do with it; see `/printers`. */
+    kind: z.enum(printerKinds),
   })
   .meta({ id: 'QueuePrinter' })
 
@@ -143,7 +144,8 @@ export const listQueuePrinters = defineContract({
   path: '/queue/printers',
   tag: 'Queue',
   summary: 'List the printers a request can be assigned to',
-  description: 'Ordered by name. Includes Bambu printers, which `/printers` does not.',
+  description:
+    'Ordered by name. The same printers as `/printers`, for tokens that only have `queue:read`.',
   access: { scope: 'queue:read', action: 'model:view' },
   query: pageQuerySchema,
   response: pageSchema(queuePrinterSchema),
