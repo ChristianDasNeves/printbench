@@ -10,6 +10,11 @@ import { createStorageAdapter } from '../storage/factory'
 import { resolveLibraryLocation } from '../services/s3-connection-service'
 import { scanLibraryUnderLock } from '../scan/scan-service'
 import { withLibraryScanLock } from '../scan/library-scan-lock'
+import {
+  applyUploadMetadata,
+  uploadMetadataSchema,
+  type UploadMetadata,
+} from '../services/upload-metadata'
 import { updateModel, syncSidecar } from '../services/model-service'
 import type { StorageAdapter } from '../storage/types'
 import {
@@ -179,6 +184,7 @@ export async function createMakerWorldImport(
 export async function createModelSourceImport(
   db: Database,
   input: {
+    metadata?: UploadMetadata
     userId: string
     libraryId: string
     url: string
@@ -213,6 +219,7 @@ export async function createModelSourceImport(
       'Save your Thingiverse API token in Account settings before importing.',
     )
   }
+  const uploadMetadata = input.metadata ? uploadMetadataSchema.parse(input.metadata) : null
   const sourceUrl = parsed.sourceUrl
   const [created] = await db
     .insert(schema.modelImports)
@@ -220,6 +227,7 @@ export async function createModelSourceImport(
       userId: input.userId,
       libraryId: input.libraryId,
       sourceUrl,
+      uploadMetadata,
     })
     .onConflictDoNothing()
     .returning({ id: schema.modelImports.id })
@@ -240,8 +248,12 @@ export async function createModelSourceImport(
   if (existing.state === 'failed' || (existing.state === 'complete' && !existing.modelId)) {
     await db
       .update(schema.modelImports)
-      .set({ state: 'queued', error: null, updatedAt: new Date() })
+      .set({ state: 'queued', uploadMetadata, error: null, updatedAt: new Date() })
       .where(eq(schema.modelImports.id, existing.id))
+  } else if (uploadMetadata) {
+    throw new MakerWorldImportError(
+      'This link was already submitted. Edit metadata on the model after it finishes importing.',
+    )
   }
   return { id: existing.id }
 }
@@ -459,6 +471,9 @@ async function runMakerWorldImport(
               ),
             )
             .limit(1)
+          const metadata = job.uploadMetadata
+            ? uploadMetadataSchema.parse(job.uploadMetadata)
+            : null
           if (!previousSource && locked.rows[0].embedded_metadata_state === 'pending') {
             const saved = await updateModel(
               tx,
@@ -467,7 +482,7 @@ async function runMakerWorldImport(
                 name: model.title,
                 notes: model.description,
                 license: model.license?.slice(0, 120) ?? null,
-                creator: model.creator?.name ?? null,
+                creator: metadata?.creator ?? model.creator?.name ?? null,
                 tags: model.tags,
               },
               { deferSidecar: true },
@@ -475,6 +490,7 @@ async function runMakerWorldImport(
             if (!saved.ok)
               throw new MakerWorldImportError('The downloaded model metadata could not be saved.')
           }
+          if (!previousSource && metadata) await applyUploadMetadata(tx, [imported.id], metadata)
           await tx
             .insert(schema.modelLinks)
             .values({

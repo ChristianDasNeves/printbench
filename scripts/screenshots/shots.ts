@@ -222,7 +222,7 @@ export function shots(models: Record<string, string>): Shot[] {
       },
     },
 
-    { file: 'guide/upload.png', url: '/upload', height: 1000 },
+    { file: 'guide/upload.png', url: '/upload', height: 1250 },
     { file: 'guide/account.png', url: '/settings' },
 
     { file: 'admin/libraries.png', url: '/admin/libraries' },

@@ -221,8 +221,15 @@ f 4 1 5
     await page.getByRole('button', { name: '3D model', exact: true }).click()
     await expect(page.getByText('6 triangles', { exact: true })).toBeVisible()
 
+    const group = await createCollection(db, { name: 'Kits ' + run })
     await page.goto('/upload')
     await page.getByLabel('Save to library').selectOption(uploadId)
+    await page.getByLabel('Creator', { exact: true }).fill('Designer ' + run)
+    const collections = page.getByLabel('Collections', { exact: true })
+    await collections.fill('Kits ' + run)
+    await collections.press('Enter')
+    await collections.fill('New set ' + run)
+    await page.getByLabel('Tags', { exact: true }).fill('print-' + run)
     await page.locator('input[type="file"]').first().setInputFiles({
       name: 'uploaded-smoke.stl',
       mimeType: 'application/octet-stream',
@@ -237,6 +244,20 @@ f 4 1 5
       .toBe('ok')
     expect(await readFile(path.join(uploadPath, 'uploaded-smoke.stl'))).toEqual(mesh)
     const uploaded = (await indexed(uploadId))!
+    await expect
+      .poll(async () => {
+        const matches = await db.execute<{ id: string; name: string }>(sql`
+        SELECT c.id,c.name FROM models m JOIN creators a ON a.id=m.creator_id
+        JOIN model_tags mt ON mt.model_id=m.id JOIN tags t ON t.id=mt.tag_id
+        JOIN collection_models cm ON cm.model_id=m.id JOIN collections c ON c.id=cm.collection_id
+        WHERE m.public_id=${uploaded.public_id} AND a.name=${'Designer ' + run} AND t.name=${'print-' + run}
+        ORDER BY c.name`)
+        return matches.rows
+      })
+      .toEqual([
+        { id: group.id, name: 'Kits ' + run },
+        expect.objectContaining({ name: 'New set ' + run }),
+      ])
     await page.goto(`/models/${uploaded.public_id}`)
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/uploaded.smoke/i)
 
@@ -257,6 +278,11 @@ f 4 1 5
   } finally {
     try {
       await db.execute(sql`DELETE FROM libraries WHERE id IN (${scanId}, ${uploadId})`)
+      await db.execute(
+        sql`DELETE FROM collections WHERE name IN (${'Kits ' + run},${'New set ' + run})`,
+      )
+      await db.execute(sql`DELETE FROM tags WHERE name=${'print-' + run}`)
+      await db.execute(sql`DELETE FROM creators WHERE name=${'Designer ' + run}`)
       await db.execute(sql`DELETE FROM "user" WHERE email = ${email}`)
     } finally {
       await pool.end()

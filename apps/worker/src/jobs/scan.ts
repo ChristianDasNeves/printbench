@@ -2,6 +2,8 @@ import { eq } from 'drizzle-orm'
 import { getDb, schema } from '@pb/db'
 import {
   SYSTEM_ACTOR,
+  pendingUploadIds,
+  finishUploadMetadata,
   createStorageAdapter,
   resolveLibraryLocation,
   recordAudit,
@@ -58,6 +60,7 @@ export async function handleLibraryScan(
 
   const target = { type: 'library', id: library.id, label: library.name }
 
+  const uploads = await pendingUploadIds(db, library.id)
   const outcome = await scanLibrary(
     {
       db,
@@ -123,6 +126,7 @@ export async function handleLibraryScan(
     return
   }
 
+  await finishUploadMetadata(db, uploads)
   console.log(
     `[scan] finished "${library.name}" in ${seconds}s — ` +
       `${outcome.modelsCreated} new, ${outcome.modelsUpdated} updated, ` +

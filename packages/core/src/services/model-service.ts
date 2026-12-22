@@ -493,13 +493,16 @@ export async function bulkUpdateModels(
   db: Database,
   modelIds: string[],
   patch: { addTags?: string[]; creator?: string | null; license?: string | null },
+  options: { upload?: boolean } = {},
 ): Promise<{ updated: number }> {
   if (modelIds.length === 0) return { updated: 0 }
   const ids = modelIds.slice(0, 1000)
-  await db
-    .update(schema.models)
-    .set({ embeddedMetadataState: 'done' })
-    .where(inArray(schema.models.id, ids))
+  // Uploads still need 3MF analysis. The caller syncs sidecars after commit.
+  if (!options.upload)
+    await db
+      .update(schema.models)
+      .set({ embeddedMetadataState: 'done' })
+      .where(inArray(schema.models.id, ids))
 
   if (patch.creator !== undefined) {
     const creatorId = await resolveCreator(db, patch.creator)
@@ -536,7 +539,7 @@ export async function bulkUpdateModels(
   }
 
   await refreshModelSearchVectors(db, ids)
-  for (const id of ids) await syncSidecar(db, id)
+  if (!options.upload) for (const id of ids) await syncSidecar(db, id)
 
   return { updated: ids.length }
 }

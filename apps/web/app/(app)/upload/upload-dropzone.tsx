@@ -1,5 +1,6 @@
 'use client'
 
+import type { UploadMetadata } from '@pb/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import * as tus from 'tus-js-client'
@@ -44,9 +45,11 @@ function formatSize(bytes: number): string {
 
 export function UploadDropzone({
   libraryId,
+  metadata,
   onBusyChange,
 }: {
   libraryId: string
+  metadata?: UploadMetadata
   onBusyChange: (busy: boolean) => void
 }) {
   const router = useRouter()
@@ -88,15 +91,26 @@ export function UploadDropzone({
 
     setStarting(true)
     try {
-      const ticket = await createUploadTicket(libraryId)
-      if (!ticket.ok) {
-        setError(ticket.error)
+      const sharedTicket = metadata ? null : await createUploadTicket(libraryId)
+      if (sharedTicket && !sharedTicket.ok) {
+        setError(sharedTicket.error)
         return
       }
 
       for (const item of items) {
         if (item.status === 'done' || item.status === 'uploading') continue
 
+        const ticket =
+          sharedTicket ??
+          (await createUploadTicket(libraryId, {
+            path: item.relativePath,
+            size: item.file.size,
+            metadata: metadata!,
+          }))
+        if (!ticket.ok) {
+          update(item.id, { status: 'failed', error: ticket.error })
+          continue
+        }
         const upload = new tus.Upload(item.file, {
           endpoint: ticket.endpoint,
           // Five megabytes: small enough that a dropped connection loses little,
@@ -122,6 +136,7 @@ export function UploadDropzone({
               file.size,
               file.lastModified,
               item.relativePath,
+              ...(metadata ? [JSON.stringify(metadata)] : []),
             ].join('|'),
           onError: (uploadError) => {
             update(item.id, { status: 'failed', error: uploadError.message })

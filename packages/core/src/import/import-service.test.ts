@@ -251,6 +251,48 @@ describe('model source import service', { tags: ['integration'] }, () => {
     ).toHaveLength(0)
   })
 
+  it('keeps source tags alongside upload tags and uses the selected creator and collection', async () => {
+    const name = 'custom-' + libraryId
+    try {
+      const { id } = await createModelSourceImport(db, {
+        userId: memberId,
+        libraryId,
+        url: printablesUrl,
+        metadata: { creator: name, tags: [name], collections: [{ name }] },
+      })
+      const deps = dependencies(sourceFixture('printables'))
+      deps.download.mockResolvedValue(Readable.from([stlBytes]))
+      await processMakerWorldImport(db, id, deps)
+      const imported = await job(id)
+      expect(imported.state).toBe('complete')
+      const rows = await db
+        .select({
+          creator: schema.creators.name,
+          collection: schema.collections.name,
+          tag: schema.tags.name,
+        })
+        .from(schema.models)
+        .innerJoin(schema.creators, eq(schema.creators.id, schema.models.creatorId))
+        .innerJoin(schema.collectionModels, eq(schema.collectionModels.modelId, schema.models.id))
+        .innerJoin(
+          schema.collections,
+          eq(schema.collections.id, schema.collectionModels.collectionId),
+        )
+        .innerJoin(schema.modelTags, eq(schema.modelTags.modelId, schema.models.id))
+        .innerJoin(schema.tags, eq(schema.tags.id, schema.modelTags.tagId))
+        .where(eq(schema.models.id, imported.modelId!))
+      expect(rows).toEqual(
+        expect.arrayContaining(
+          [...fixture.tags, name].map((tag) => ({ creator: name, collection: name, tag })),
+        ),
+      )
+    } finally {
+      await db.delete(schema.collections).where(eq(schema.collections.name, name))
+      await db.delete(schema.tags).where(eq(schema.tags.name, name))
+      await db.delete(schema.creators).where(eq(schema.creators.name, name))
+    }
+  })
+
   it('imports a public Printables STL without credentials and stores its metadata, tags and source', async () => {
     const { id } = await createModelSourceImport(db, {
       userId: memberId,
