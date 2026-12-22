@@ -224,6 +224,12 @@ export function shots(models: Record<string, string>): Shot[] {
 
     { file: 'guide/upload.png', url: '/upload', height: 1000 },
     { file: 'guide/account.png', url: '/settings' },
+    {
+      file: 'guide/api-token-new.png',
+      url: '/admin/api',
+      height: 1000,
+      act: (page) => click(page, 'New token'),
+    },
 
     { file: 'admin/libraries.png', url: '/admin/libraries' },
     {

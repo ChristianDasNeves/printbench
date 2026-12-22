@@ -107,7 +107,7 @@ export const NAV_SECTIONS: { title?: string; items: NavItem[] }[] = [
         requires: 'library:manage',
       },
       { href: '/admin/users', label: 'Users', icon: 'users', requires: 'user:manage' },
-      { href: '/admin/api', label: 'API', icon: 'key', requires: 'user:manage' },
+      { href: '/admin/api', label: 'API', icon: 'key', requires: 'token:manage' },
       { href: '/admin/webhooks', label: 'Webhooks', icon: 'webhook', requires: 'webhook:manage' },
       { href: '/admin/backup', label: 'Backup', icon: 'backup', requires: 'instance:backup' },
       {
