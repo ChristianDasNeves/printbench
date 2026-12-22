@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { schema, type Database } from '@pb/db'
+import type { ScanOutcome } from '../scan/scan-service'
 import { createCollection } from './browse-service'
 import { bulkUpdateModels, syncSidecar } from './model-service'
 
@@ -82,18 +83,28 @@ export async function applyUploadMetadata(db: Database, ids: string[], metadata:
 // to the next scan, even if the same folder already has an indexed model.
 export async function pendingUploadIds(db: Database, libraryId: string) {
   const u = schema.apiUploads
-  return (
-    await db
-      .select({ id: u.id })
-      .from(u)
-      .where(
-        and(eq(u.libraryId, libraryId), eq(u.state, 'processing'), isNotNull(u.uploadMetadata)),
-      )
-      .orderBy(u.createdAt)
-  ).map((r) => r.id)
+  const pending = and(
+    eq(u.libraryId, libraryId),
+    eq(u.state, 'processing'),
+    isNotNull(u.uploadMetadata),
+  )
+  // Processing starts when storage finishes. A failed scan may retry for a day,
+  // even if a long transfer used up most of its ticket lifetime.
+  await db
+    .update(u)
+    .set({ uploadMetadata: null })
+    .where(and(pending, sql`${u.updatedAt} <= now() - interval '24 hours'`))
+  const rows = await db.select({ id: u.id }).from(u).where(pending).orderBy(u.createdAt)
+  return rows.map((row) => row.id)
 }
 
-export async function finishUploadMetadata(db: Database, uploadIds: string[]) {
+export async function finishUploadMetadata(
+  db: Database,
+  uploadIds: string[],
+  outcome: Pick<ScanOutcome, 'status'>,
+) {
+  // An aborted inventory says nothing about whether the upload contains a model.
+  if (outcome.status !== 'succeeded') return
   const u = schema.apiUploads
   for (const id of uploadIds) {
     const changed = await db.transaction(async (transaction) => {
@@ -110,10 +121,12 @@ export async function finishUploadMetadata(db: Database, uploadIds: string[]) {
             : sql`(CASE WHEN m.is_file_model THEN m.path ELSE m.path || '/' || f.filename END) = ${upload.storedPath}`
         }`)
       const ids = matches.rows.map((row) => row.id)
+      // A completed scan is authoritative even for an image-only ZIP. Consume
+      // the selection now so future files under this path cannot inherit it.
+      await tx.update(u).set({ uploadMetadata: null }).where(eq(u.id, id))
       if (!ids.length) return []
       const metadata = uploadMetadataSchema.parse(upload.uploadMetadata)
       await applyUploadMetadata(tx, ids, metadata)
-      await tx.update(u).set({ uploadMetadata: null }).where(eq(u.id, id))
       return metadata.creator || metadata.tags.length ? ids : []
     })
     if (!changed.length) continue

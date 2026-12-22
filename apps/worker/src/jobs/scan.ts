@@ -108,6 +108,7 @@ export async function handleLibraryScan(
     throw error
   })
 
+  await finishUploadMetadata(db, uploads, outcome)
   const seconds = ((Date.now() - started) / 1000).toFixed(1)
 
   if (outcome.status === 'aborted') {
@@ -126,7 +127,6 @@ export async function handleLibraryScan(
     return
   }
 
-  await finishUploadMetadata(db, uploads)
   console.log(
     `[scan] finished "${library.name}" in ${seconds}s — ` +
       `${outcome.modelsCreated} new, ${outcome.modelsUpdated} updated, ` +
