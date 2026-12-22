@@ -1,5 +1,5 @@
 // @covers SETUP-001 ACCOUNT-001 SCAN-001 BROWSE-001 BROWSE-002 MOVE-001 DELETE-001 UPLOAD-001 USER-003
-// @bug 609569b b16b8da 9224bfd daf970a
+// @bug db999b1 609569b b16b8da 9224bfd daf970a
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -230,12 +230,34 @@ f 4 1 5
     await collections.press('Enter')
     await collections.fill('New set ' + run)
     await page.getByLabel('Tags', { exact: true }).fill('print-' + run)
-    await page.locator('input[type="file"]').first().setInputFiles({
-      name: 'uploaded-smoke.stl',
-      mimeType: 'application/octet-stream',
-      buffer: mesh,
-    })
-    await page.getByRole('button', { name: 'Upload 1', exact: true }).click()
+    // Hold the first metadata ticket while removing both its row and the next
+    // one. The remaining file must still reach the worker on its own.
+    const file = (name: string) => ({ name, mimeType: 'application/octet-stream', buffer: mesh })
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles([file('waiting.stl'), file('removed.stl'), file('uploaded-smoke.stl')])
+    await page.route(
+      '**/upload',
+      async (route) => {
+        await page.getByRole('button', { name: 'Remove waiting.stl' }).click()
+        await page.getByRole('button', { name: 'Remove removed.stl' }).click()
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    await page.getByRole('button', { name: 'Upload 3', exact: true }).click()
+    await expect
+      .poll(async () => {
+        const rows = await db.execute<{ relative_path: string; state: string }>(sql`
+        SELECT relative_path, state FROM api_uploads
+        WHERE library_id = ${uploadId} ORDER BY relative_path`)
+        return rows.rows
+      })
+      .toEqual([
+        { relative_path: 'uploaded-smoke.stl', state: 'processing' },
+        { relative_path: 'waiting.stl', state: 'pending' },
+      ])
     await expect
       .poll(async () => (await indexed(uploadId))?.thumb_state, {
         timeout: 60_000,
