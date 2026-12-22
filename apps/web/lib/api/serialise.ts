@@ -237,9 +237,11 @@ export function collectionView(collection: CollectionSummary) {
 export function queueItemView(request: PrintRequest) {
   return {
     id: request.id,
+    reference: request.reference,
     title: request.title,
     notes: request.notes,
     requestedBy: request.requestedBy,
+    requesterId: request.requesterId,
     requestedByUserId: request.requestedByUserId,
     model:
       request.modelPublicId && request.modelName
@@ -255,6 +257,7 @@ export function queueItemView(request: PrintRequest) {
     status: request.status,
     material: request.material,
     colorHex: request.colorHex,
+    printer: request.printer,
     dueAt: iso(request.dueAt),
     closedAt: iso(request.closedAt),
     printId: request.printRunId,
