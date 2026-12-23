@@ -115,6 +115,11 @@ See [Mozilla’s signing and distribution guide](https://extensionworkshop.com/d
 
 ## After publication
 
+- Refresh the public Bruno collection from the released OpenAPI document. With
+  the release tag checked out and a sibling `printbench-bruno` checkout, run
+  `npm run api:bruno -- --out ../printbench-bruno`, then review and commit the
+  result there. Do this after publishing, so the collection never offers an
+  endpoint no release has.
 - Check that the workflow completed, the GitHub body matches the authored notes,
   and prerelease status is correct.
 - Check both container architectures and record the published digests from the
