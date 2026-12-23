@@ -11,15 +11,32 @@
  * server callers still have a single import.
  */
 
-export type PrintRequestStatus = 'requested' | 'printing' | 'done' | 'cancelled'
+export type PrintRequestStatus =
+  'requested' | 'printing' | 'done' | 'cancelled' | 'failed' | 'reprint'
 export type PrintRequestPriority = 'low' | 'normal' | 'high'
 
 export const REQUEST_STATUSES: readonly PrintRequestStatus[] = [
   'requested',
   'printing',
+  'failed',
+  'reprint',
   'done',
   'cancelled',
 ]
+
+/**
+ * What still has to come off a printer. A failed print is open: whoever asked
+ * for it is still waiting.
+ */
+export const OPEN_REQUEST_STATUSES: readonly PrintRequestStatus[] = [
+  'requested',
+  'printing',
+  'failed',
+  'reprint',
+]
+
+/** An open request due within this many days is "due soon". */
+export const DUE_SOON_DAYS = 3
 export const REQUEST_PRIORITIES: readonly PrintRequestPriority[] = ['low', 'normal', 'high']
 
 export const MAX_TITLE = 200

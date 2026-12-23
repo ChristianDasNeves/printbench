@@ -204,8 +204,30 @@ export function shots(models: Record<string, string>): Shot[] {
     {
       file: 'guide/queue-add.png',
       url: '/queue',
+      height: 1000,
       act: async (page) => {
-        await click(page, 'Add requests')
+        await click(page, 'New request')
+        await page.getByRole('radio', { name: /Not in the library yet/ }).check()
+        await page.getByRole('textbox', { name: 'What is it?' }).fill('Lamp shade adapter')
+        await page.getByRole('textbox', { name: 'Notes' }).fill('E27 to E14, has to take 60 °C.')
+        await page.getByRole('combobox', { name: 'Requested by' }).first().fill('Priya')
+        await click(page, 'One more')
+      },
+    },
+    {
+      file: 'guide/queue-start.png',
+      url: '/queue?filter=requested',
+      act: async (page) => {
+        await click(page, /^Start printing/)
+        await see(page, 'Which printer is it going on?')
+      },
+    },
+    {
+      file: 'guide/queue-paste.png',
+      url: '/queue',
+      height: 900,
+      act: async (page) => {
+        await click(page, 'Paste a list')
         await page
           .getByRole('textbox', { name: 'What needs printing' })
           .fill('Bud Vase x2\n- cable clips x4\n3x heart keychain\nsomething to hold the pens')
@@ -244,6 +266,7 @@ export function shots(models: Record<string, string>): Shot[] {
       url: '/admin/printers',
       act: (page) => click(page, 'Add a printer'),
     },
+    { file: 'admin/people.png', url: '/admin/people' },
     { file: 'admin/users.png', url: '/admin/users' },
     {
       file: 'admin/users-invite.png',

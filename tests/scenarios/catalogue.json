@@ -472,6 +472,14 @@
       "source": "guide/print-queue.md"
     },
     {
+      "id": "QUEUE-002",
+      "title": "I quote a customer their request's reference, and see who asked for what and which printer it is on",
+      "persona": "member",
+      "tier": "nightly",
+      "deployments": ["compose"],
+      "source": "guide/print-queue.md"
+    },
+    {
       "id": "HISTORY-001",
       "title": "I log a print and see success rates and filament used",
       "persona": "member",

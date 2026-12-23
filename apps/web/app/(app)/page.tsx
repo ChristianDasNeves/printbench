@@ -10,6 +10,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import {
+  OPEN_REQUEST_STATUSES,
   can,
   countEmptySpools,
   isDemoMode,
@@ -26,6 +27,7 @@ import { PageHeader } from '@/components/shell/page-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Stat } from '@/components/ui/stat'
 import { Button } from '@/components/ui/button'
 import { ModelCard, formatDimensions } from '@/components/model/model-card'
 import { demoPrinterStatus } from '@/lib/demo-printer-status'
@@ -111,38 +113,6 @@ async function recentPrints(): Promise<RecentPrint[]> {
 
 const NUMBER = new Intl.NumberFormat('en-GB')
 
-function Stat({
-  label,
-  value,
-  icon: Icon,
-  href,
-}: {
-  label: string
-  value: string
-  icon: React.ComponentType<{ className?: string }>
-  href?: '/models' | '/prints' | '/admin/libraries' | '/admin/users'
-}) {
-  const body = (
-    <CardContent className="flex items-center gap-3 p-4">
-      <span className="flex size-9 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-surface-2)] text-[var(--color-ink-faint)]">
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xl font-semibold tabular-nums leading-tight">{value}</p>
-        <p className="truncate text-xs text-[var(--color-ink-muted)]">{label}</p>
-      </div>
-    </CardContent>
-  )
-
-  return href ? (
-    <Card className="transition-shadow hover:shadow-[var(--shadow-card)]">
-      <Link href={href}>{body}</Link>
-    </Card>
-  ) : (
-    <Card>{body}</Card>
-  )
-}
-
 export default async function DashboardPage() {
   const user = await getSessionUser()
   /*
@@ -170,7 +140,7 @@ export default async function DashboardPage() {
        * someone opens the dashboard before starting a print.
        */
       canQueue
-        ? listRequests(getDb(), { status: ['requested', 'printing'], limit: 5 })
+        ? listRequests(getDb(), { status: [...OPEN_REQUEST_STATUSES], limit: 5 })
         : Promise.resolve([]),
       !demo && can(policyUser, 'printhost:view-status') ? readBambuDashboard(getDb()) : [],
       !demo && can(policyUser, 'printhost:view-status') ? readCameraDashboard(getDb()) : {},
@@ -249,6 +219,9 @@ export default async function DashboardPage() {
                 <li key={request.id} className="flex items-center gap-3 px-4 py-2.5">
                   <ClipboardList className="size-4 shrink-0 text-[var(--color-ink-faint)]" />
 
+                  <span className="shrink-0 font-mono text-xs text-[var(--color-ink-muted)]">
+                    {request.reference}
+                  </span>
                   <span className="min-w-0 flex-1 truncate text-sm">
                     {request.modelPublicId ? (
                       <Link href={`/models/${request.modelPublicId}`} className="hover:underline">
@@ -274,7 +247,11 @@ export default async function DashboardPage() {
                       for {request.requestedBy}
                     </span>
                   )}
-                  {request.status === 'printing' && <Badge tone="accent">On the printer</Badge>}
+                  {request.status === 'printing' && (
+                    <Badge tone="accent">{request.printer?.name ?? 'On the printer'}</Badge>
+                  )}
+                  {request.status === 'failed' && <Badge tone="danger">Failed</Badge>}
+                  {request.status === 'reprint' && <Badge tone="accent">Re-print</Badge>}
                   {request.priority === 'high' && request.status !== 'printing' && (
                     <Badge tone="danger">Urgent</Badge>
                   )}

@@ -11,6 +11,7 @@ import {
   createStorageAdapter,
   demoUploadsPath,
   getSettings,
+  queueStats,
   resolveLibraryLocation,
   scanLibrary,
   type LibraryLocation,
@@ -107,9 +108,17 @@ describe('demo reset', { tags: ['integration'] }, () => {
 
     expect(await count(schema.libraries)).toBe(2)
     expect(await count(schema.models)).toBe(22)
-    // Fifteen logged prints, plus the one that marking a queue request done records.
-    expect(await count(schema.printRuns)).toBe(16)
-    expect(await count(schema.printRequests)).toBe(6)
+    // Fifteen logged prints, plus one each for the queue requests marked done and failed.
+    expect(await count(schema.printRuns)).toBe(17)
+    expect(await count(schema.printRequests)).toBe(9)
+    // Every kind of open request is there to try, whatever day it is.
+    expect(await queueStats(scratch.db)).toMatchObject({
+      open: 8,
+      printing: 1,
+      failed: 1,
+      reprint: 1,
+      overdue: 1,
+    })
     expect(await countEmptySpools(scratch.db)).toBe(0)
 
     // Sidecar metadata came through the scan, not the seed.

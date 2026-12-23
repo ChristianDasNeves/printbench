@@ -234,6 +234,13 @@ describe('API writes', { tags: ['integration'] }, () => {
       expect(finish.status).toBe(403)
       expect(finish.body.code).toBe('forbidden')
 
+      // Which printer it goes on is for whoever runs them, when asking and afterwards.
+      const printerId = randomUUID()
+      const chosen = { title: 'On that one', printerId }
+      expect((await send(createRequest, 'POST', tokens.viewer!, chosen)).status).toBe(403)
+      const moved = await send(patchRequest, 'PATCH', tokens.viewer!, { printerId }, { params })
+      expect(moved.status).toBe(403)
+
       const others = await send(createRequest, 'POST', tokens.member!, { title: 'Member asks' })
       const meddle = await send(
         patchRequest,

@@ -82,6 +82,9 @@ export const AUDIT_ACTIONS = {
   'request.status_changed': 'Moved a print request',
   'request.completed': 'Print request completed',
   'request.deleted': 'Removed a print request',
+  'request.person_added': 'Added someone who asks for prints',
+  'request.person_renamed': 'Renamed someone who asks for prints',
+  'request.person_removed': 'Removed someone who asks for prints',
 
   'filament.created': 'Added a filament',
   'filament.updated': 'Changed a filament',

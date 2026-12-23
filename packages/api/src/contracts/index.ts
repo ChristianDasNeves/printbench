@@ -94,6 +94,8 @@ import {
   getQueueItem,
   getQueueStats,
   listQueue,
+  listQueuePrinters,
+  listQueueRequesters,
   updateQueueItem,
 } from './queue'
 
@@ -159,6 +161,8 @@ export const CONTRACTS: readonly RouteContract[] = [
   listTags,
   listQueue,
   getQueueStats,
+  listQueueRequesters,
+  listQueuePrinters,
   getQueueItem,
   createQueueItem,
   updateQueueItem,
