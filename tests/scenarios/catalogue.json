@@ -122,7 +122,7 @@
     },
     {
       "id": "API-001",
-      "title": "I make an API token in Settings, a script uses it, and it stops working when I revoke it or it expires",
+      "title": "I make an API token on the API page, a script uses it, and it stops working when I revoke it or it expires",
       "persona": "member",
       "tier": "pr",
       "deployments": ["compose"],

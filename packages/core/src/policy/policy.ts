@@ -45,6 +45,7 @@ export type Action =
   | 'list:manage'
   | 'like:toggle'
   | 'request:create'
+  | 'token:manage'
   // Operations
   | 'scan:trigger'
   | 'problem:resolve'
@@ -75,6 +76,12 @@ const MINIMUM: Record<Action, Role> = {
    * least access. Working through it is 'request:manage' and needs a member.
    */
   'request:create': ROLES.viewer,
+  /*
+   * API tokens belong to whoever made them and never exceed that person's
+   * role, so every role may manage their own. Seeing or revoking anyone
+   * else's is 'user:manage'.
+   */
+  'token:manage': ROLES.viewer,
 
   'model:create': ROLES.member,
   'model:edit': ROLES.member,
@@ -141,6 +148,8 @@ export interface PolicyUser {
  * of printers ('printer:manage'): printer-service refuses an address there.
  */
 const DEMO_DENIED: ReadonlySet<Action> = new Set([
+  // A bearer token outlives the visitor who made it; the demo account is everyone's.
+  'token:manage',
   'user:manage',
   'instance:backup',
   'diagnostics:view',
