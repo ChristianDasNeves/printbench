@@ -21,6 +21,7 @@ export function DemoIntro() {
         <li>Search the library and view models in 3D</li>
         <li>Upload your own files, then tag them and add them to collections</li>
         <li>Log prints, plan the print queue and track filament</li>
+        <li>List your printers, choosing from hundreds of models</li>
       </ul>
       <p className="mt-3 text-[var(--color-ink-muted)]">
         Connecting printers, importing from other sites, share links, user accounts and backups are
