@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PrintBench API",
-    "version": "0.15.0",
+    "version": "0.16.0",
     "description": "Authenticate with `Authorization: Bearer <token>`, using a token made in Settings. A token acts as the user who made it, limited to its scopes. Clients must ignore response fields and enum values they do not recognise: version 1 only ever adds them."
   },
   "servers": [{ "url": "/api/v1" }],
@@ -3328,7 +3328,7 @@
       "get": {
         "operationId": "listQueue",
         "summary": "List the print queue",
-        "description": "Open requests come first, most urgent first: by priority, then due date, then how long they have waited. Asking only for `done` and `cancelled` lists them newest first instead. Pages follow queue order, which changes as work is done.",
+        "description": "Open requests come first, most urgent first: by priority, then due date, then how long they have waited. Asking only for `done` and `cancelled` lists them newest first instead. `failed` and `reprint` count as open. Pages follow queue order, which changes as work is done.",
         "tags": ["Queue"],
         "security": [{ "bearerAuth": [] }],
         "x-required-scope": "queue:read",
@@ -3356,6 +3356,38 @@
             "in": "query",
             "required": false,
             "schema": { "type": "string", "maxLength": 64 }
+          },
+          {
+            "name": "requesterId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "printerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["overdue", "soon"] }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 200 }
           }
         ],
         "responses": {
@@ -3452,6 +3484,16 @@
                   "dueAt": {
                     "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
                   },
+                  "printerId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
                   "title": { "type": "string", "minLength": 1, "maxLength": 200 },
                   "modelPublicId": { "type": "string", "maxLength": 64 },
                   "fileId": {
@@ -3544,12 +3586,27 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "open": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "waiting": {
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
                     "printing": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "failed": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "reprint": {
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
@@ -3568,9 +3625,24 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "dueSoon": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
-                  "required": ["waiting", "printing", "done", "cancelled", "overdue"]
+                  "required": [
+                    "open",
+                    "waiting",
+                    "printing",
+                    "failed",
+                    "reprint",
+                    "done",
+                    "cancelled",
+                    "overdue",
+                    "dueSoon"
+                  ]
                 }
               }
             }
@@ -3582,6 +3654,154 @@
             }
           },
           "403": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requesters": {
+      "get": {
+        "operationId": "listQueueRequesters",
+        "summary": "List the people who have asked for prints",
+        "description": "Ordered by name. Someone is added the first time a request names them in `requestedBy`. Adding, renaming and removing people is done in PrintBench, under Manage → People.",
+        "tags": ["Queue"],
+        "security": [{ "bearerAuth": [] }],
+        "x-required-scope": "queue:read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "default": 50, "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 512 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Requester" }
+                    },
+                    "nextCursor": { "type": ["string", "null"] }
+                  },
+                  "required": ["data", "nextCursor"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/printers": {
+      "get": {
+        "operationId": "listQueuePrinters",
+        "summary": "List the printers a request can be assigned to",
+        "description": "Ordered by name. The same printers as `/printers`, for tokens that only have `queue:read`.",
+        "tags": ["Queue"],
+        "security": [{ "bearerAuth": [] }],
+        "x-required-scope": "queue:read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "default": 50, "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 512 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/QueuePrinter" }
+                    },
+                    "nextCursor": { "type": ["string", "null"] }
+                  },
+                  "required": ["data", "nextCursor"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "See the problem body for which failure this is.",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
             "description": "See the problem body for which failure this is.",
             "content": {
               "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
@@ -3669,7 +3889,7 @@
       "patch": {
         "operationId": "updateQueueItem",
         "summary": "Change a queue request, move it along, or link it to a model",
-        "description": "Fields left out are unchanged; `null` clears. Anyone may change their own open request; marking one `printing` or `done`, or changing someone else's, needs a member. Marking a linked request `done` logs a print of its model. `modelPublicId: null` unlinks it.",
+        "description": "Fields left out are unchanged; `null` clears. Anyone may change their own open request; marking one `printing`, `done` or `failed`, assigning a printer, or changing someone else's, needs a member. Marking a linked request `done` or `failed` logs a print of its model. Going back to `requested` withdraws that print; `reprint` keeps it. `modelPublicId: null` unlinks it.",
         "tags": ["Queue"],
         "security": [{ "bearerAuth": [] }],
         "x-required-scope": "queue:write",
@@ -3712,10 +3932,20 @@
                   "dueAt": {
                     "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
                   },
+                  "printerId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
                   "title": { "type": "string", "minLength": 1, "maxLength": 200 },
                   "status": {
                     "type": "string",
-                    "enum": ["requested", "printing", "done", "cancelled"]
+                    "enum": ["requested", "printing", "done", "cancelled", "failed", "reprint"]
                   },
                   "modelPublicId": {
                     "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }]
@@ -3896,6 +4126,16 @@
             "in": "query",
             "required": false,
             "schema": { "type": "string", "maxLength": 64 }
+          },
+          {
+            "name": "printerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
           }
         ],
         "responses": {
@@ -3974,6 +4214,16 @@
                     "enum": ["in_progress", "success", "partial", "failed"]
                   },
                   "fileId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "printerId": {
                     "anyOf": [
                       {
                         "type": "string",
@@ -4369,6 +4619,16 @@
                     "enum": ["in_progress", "success", "partial", "failed"]
                   },
                   "fileId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "printerId": {
                     "anyOf": [
                       {
                         "type": "string",
@@ -5847,7 +6107,7 @@
       "get": {
         "operationId": "listPrinters",
         "summary": "List printers",
-        "description": "Ordered by name.",
+        "description": "Ordered by name. Includes printers that cannot be sent files; their `acceptedExtensions` is empty.",
         "tags": ["Printers"],
         "security": [{ "bearerAuth": [] }],
         "x-required-scope": "printer:read",
@@ -5986,7 +6246,7 @@
       "get": {
         "operationId": "getPrinterStatus",
         "summary": "Ask a printer whether it is online",
-        "description": "Contacts the printer now, waiting up to ten seconds. Also updates its `lastSeenAt`. Needs the role that may send files to printers.",
+        "description": "Contacts the printer now, waiting up to ten seconds, and updates its `lastSeenAt`. For a `bambu` printer it answers with the latest report from Bambu Cloud instead. A `reference` printer has nothing to ask, so the answer is 409. Needs the role that may send files to printers.",
         "tags": ["Printers"],
         "security": [{ "bearerAuth": [] }],
         "x-required-scope": "printer:send",
@@ -6395,7 +6655,12 @@
                   "apiTokenAllowNonExpiring": { "type": "boolean" },
                   "apiRequestsPerMinute": { "type": "integer", "minimum": 10, "maximum": 100000 },
                   "webhookAllowPrivateNetworks": { "type": "boolean" },
-                  "cameraSnapshotRetentionDays": { "type": "integer", "minimum": 1, "maximum": 365 }
+                  "cameraSnapshotRetentionDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "queueReferencePrefix": { "type": "string", "pattern": "^[A-Za-z0-9]{1,8}$" }
                 }
               }
             }
@@ -6488,7 +6753,8 @@
                 "apiTokenAllowNonExpiring",
                 "apiRequestsPerMinute",
                 "webhookAllowPrivateNetworks",
-                "cameraSnapshotRetentionDays"
+                "cameraSnapshotRetentionDays",
+                "queueReferencePrefix"
               ]
             }
           }
@@ -9088,9 +9354,20 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
+          "reference": { "type": "string" },
           "title": { "type": "string" },
           "notes": { "type": ["string", "null"] },
           "requestedBy": { "type": ["string", "null"] },
+          "requesterId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              { "type": "null" }
+            ]
+          },
           "requestedByUserId": { "type": ["string", "null"] },
           "model": {
             "anyOf": [
@@ -9129,9 +9406,34 @@
             "maximum": 9007199254740991
           },
           "priority": { "type": "string", "enum": ["low", "normal", "high"] },
-          "status": { "type": "string", "enum": ["requested", "printing", "done", "cancelled"] },
+          "status": {
+            "type": "string",
+            "enum": ["requested", "printing", "done", "cancelled", "failed", "reprint"]
+          },
           "material": { "type": ["string", "null"] },
           "colorHex": { "type": ["string", "null"] },
+          "printer": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              { "type": "null" }
+            ]
+          },
           "dueAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
           "closedAt": {
             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
@@ -9163,9 +9465,11 @@
         },
         "required": [
           "id",
+          "reference",
           "title",
           "notes",
           "requestedBy",
+          "requesterId",
           "requestedByUserId",
           "model",
           "file",
@@ -9174,12 +9478,51 @@
           "status",
           "material",
           "colorHex",
+          "printer",
           "dueAt",
           "closedAt",
           "printId",
           "createdBy",
           "createdAt"
         ]
+      },
+      "Requester": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": { "type": "string" },
+          "requestCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "openCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "lastRequestedAt": {
+            "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
+          }
+        },
+        "required": ["id", "name", "requestCount", "openCount", "lastRequestedAt"]
+      },
+      "QueuePrinter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": { "type": "string" },
+          "kind": { "type": "string", "enum": ["network", "bambu", "reference"] }
+        },
+        "required": ["id", "name", "kind"]
       },
       "Print": {
         "type": "object",
@@ -9213,6 +9556,16 @@
           },
           "status": { "type": "string", "enum": ["in_progress", "success", "partial", "failed"] },
           "printedBy": { "type": ["string", "null"] },
+          "printerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              { "type": "null" }
+            ]
+          },
           "printerName": { "type": ["string", "null"] },
           "startedAt": {
             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
@@ -9291,6 +9644,7 @@
           "file",
           "status",
           "printedBy",
+          "printerId",
           "printerName",
           "startedAt",
           "finishedAt",
@@ -9484,13 +9838,25 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "name": { "type": "string" },
-          "protocol": { "type": "string", "enum": ["octoprint", "moonraker", "prusalink"] },
+          "manufacturer": { "type": ["string", "null"] },
+          "model": { "type": ["string", "null"] },
+          "kind": { "type": "string", "enum": ["network", "bambu", "reference"] },
+          "protocol": { "type": "string", "enum": ["octoprint", "moonraker", "prusalink", "none"] },
           "acceptedExtensions": { "type": "array", "items": { "type": "string" } },
           "lastSeenAt": {
             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
           }
         },
-        "required": ["id", "name", "protocol", "acceptedExtensions", "lastSeenAt"]
+        "required": [
+          "id",
+          "name",
+          "manufacturer",
+          "model",
+          "kind",
+          "protocol",
+          "acceptedExtensions",
+          "lastSeenAt"
+        ]
       },
       "User": {
         "type": "object",
@@ -9528,7 +9894,8 @@
           "apiTokenAllowNonExpiring": { "type": "boolean" },
           "apiRequestsPerMinute": { "type": "integer", "minimum": 10, "maximum": 100000 },
           "webhookAllowPrivateNetworks": { "type": "boolean" },
-          "cameraSnapshotRetentionDays": { "type": "integer", "minimum": 1, "maximum": 365 }
+          "cameraSnapshotRetentionDays": { "type": "integer", "minimum": 1, "maximum": 365 },
+          "queueReferencePrefix": { "type": "string", "pattern": "^[A-Za-z0-9]{1,8}$" }
         },
         "required": [
           "siteName",
@@ -9545,7 +9912,8 @@
           "apiTokenAllowNonExpiring",
           "apiRequestsPerMinute",
           "webhookAllowPrivateNetworks",
-          "cameraSnapshotRetentionDays"
+          "cameraSnapshotRetentionDays",
+          "queueReferencePrefix"
         ]
       },
       "HealthProblem": {

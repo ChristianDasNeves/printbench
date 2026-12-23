@@ -36,9 +36,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     can(policyUser, 'request:create') ? queueStats(db) : null,
   ])
 
-  // Incomplete is requested plus printing: what is still to come off a
-  // printer. Done and cancelled are finished with.
-  const counts = queue ? { '/queue': queue.waiting + queue.printing } : {}
+  // What is still to come off a printer. Done and cancelled are finished with.
+  const counts = queue ? { '/queue': queue.open } : {}
 
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">

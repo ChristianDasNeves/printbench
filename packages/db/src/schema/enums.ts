@@ -89,15 +89,20 @@ export const listKind = pgEnum('list_kind', ['normal', 'liked'])
 /**
  * Lifecycle of a requested print.
  *
- * Deliberately four states, not five: "someone asked" and "I agreed to do it"
- * collapse into `requested`, because the difference is already carried by who
- * can act — a viewer raises requests, a member is the one who starts them.
+ * "Someone asked" and "I agreed to do it" collapse into `requested`, because the
+ * difference is already carried by who can act: a viewer raises requests, a
+ * member is the one who starts them.
+ *
+ * `failed` and `reprint` are still open. The person who asked has nothing in
+ * their hands yet, so neither may drop out of the work list.
  */
 export const printRequestStatus = pgEnum('print_request_status', [
   'requested',
   'printing',
   'done',
   'cancelled',
+  'failed',
+  'reprint',
 ])
 
 /** Declaration order is the sort order, so `ORDER BY priority DESC` is urgent-first. */

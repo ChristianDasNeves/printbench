@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import Link from 'next/link'
-import type { FilamentUsage, Spool, GcodeMetadata, PrintStatus } from '@pb/core'
+import type { FilamentUsage, Spool, GcodeMetadata, PrintStatus, PrintSuggestions } from '@pb/core'
 import type { AttachableCameraJob, PrintCameraPicture } from '@pb/core/camera-pictures'
 /*
  * Values come from the leaf export, not the package barrel. This is a client
@@ -106,7 +106,7 @@ interface Props {
   prints: PrintRunView[]
   stats: PrintStatsView
   files: { id: string; filename: string }[]
-  suggestions: { materials: string[]; printers: string[]; filamentBrands: string[] }
+  suggestions: PrintSuggestions
   canLog: boolean
   /** Camera jobs no print has claimed yet, offered in the form. */
   cameraJobs: AttachableCameraJob[]
@@ -443,7 +443,7 @@ function PrintForm({
   initial: PrintRunView | null
   spools: Spool[]
   files: { id: string; filename: string }[]
-  suggestions: { materials: string[]; printers: string[]; filamentBrands: string[] }
+  suggestions: PrintSuggestions
   cameraJobs: AttachableCameraJob[]
   suggestedCameraJobId: string | null
   pending: boolean
@@ -478,7 +478,7 @@ function PrintForm({
   const [status, setStatus] = useState<PrintStatus>(initial?.status ?? 'success')
   const [modelFileId, setModelFileId] = useState(initial?.filename ? findFile(files, initial) : '')
   const [printerName, setPrinterName] = useState(
-    initial?.printerName ?? suggestions.printers[0] ?? '',
+    initial?.printerName ?? suggestions.usualPrinter ?? '',
   )
   const [material, setMaterial] = useState(initial?.material ?? suggestions.materials[0] ?? '')
   const [colorHex, setColorHex] = useState(initial?.colorHex ?? '')
@@ -809,7 +809,7 @@ function PrintForm({
           </Field>
         )}
 
-        <Field label="Printer" htmlFor="print-printer">
+        <Field label="Printer" htmlFor="print-printer" hint="One of yours, or any other name">
           <Input
             list="printer-suggestions"
             value={printerName}

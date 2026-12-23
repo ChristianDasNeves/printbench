@@ -20,6 +20,7 @@ import {
   modelNameByPublicId,
   type ModelFileRow,
   openRequestsForModel,
+  requesterSuggestions,
   printStats,
   printSuggestions,
   slicersFor,
@@ -120,19 +121,31 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
 
   const canQueue = can(policyUser, 'request:create')
 
-  const [prints, stats, suggestions, settings, memberships, liked, queued, spools, notes, photos] =
-    await Promise.all([
-      listPrints(db, { modelId: model.id, limit: 50 }),
-      printStats(db, model.id),
-      printSuggestions(db),
-      getSettings(db),
-      collectionsForModel(db, model.id),
-      user ? isLiked(db, user.id, model.id) : Promise.resolve(false),
-      canQueue ? openRequestsForModel(db, model.id) : Promise.resolve([]),
-      canLogPrints ? listSpools(db) : Promise.resolve([]),
-      listNotes(db, model.id),
-      listPhotos(db, model.id),
-    ])
+  const [
+    prints,
+    stats,
+    suggestions,
+    settings,
+    memberships,
+    liked,
+    queued,
+    people,
+    spools,
+    notes,
+    photos,
+  ] = await Promise.all([
+    listPrints(db, { modelId: model.id, limit: 50 }),
+    printStats(db, model.id),
+    printSuggestions(db),
+    getSettings(db),
+    collectionsForModel(db, model.id),
+    user ? isLiked(db, user.id, model.id) : Promise.resolve(false),
+    canQueue ? openRequestsForModel(db, model.id) : Promise.resolve([]),
+    canQueue ? requesterSuggestions(db) : Promise.resolve([]),
+    canLogPrints ? listSpools(db) : Promise.resolve([]),
+    listNotes(db, model.id),
+    listPhotos(db, model.id),
+  ])
 
   // Camera jobs are only offered to someone who can log a print.
   const cameraJobs = canLogPrints ? await listAttachableCameraJobs(db) : []
@@ -294,9 +307,9 @@ export default async function ModelPage({ params }: { params: Promise<{ publicId
               {canQueue && !model.is_package && (
                 <QueueButton
                   modelId={model.id}
-                  modelPublicId={model.public_id}
                   modelName={model.name}
                   openCount={queued.length}
+                  people={people}
                 />
               )}
               {canCollect && (

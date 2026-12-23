@@ -12,6 +12,8 @@ import { POST as logPrint } from '@/app/api/v1/prints/route'
 import { DELETE as resetSetting } from '@/app/api/v1/settings/[key]/route'
 import { GET as listUsers } from '@/app/api/v1/users/route'
 import { GET as readSettings, PATCH as patchSettings } from '@/app/api/v1/settings/route'
+import { GET as listPrinters } from '@/app/api/v1/printers/route'
+import { GET as printerStatus } from '@/app/api/v1/printers/[id]/status/route'
 import { PATCH as patchRequest } from '@/app/api/v1/queue/[id]/route'
 import { POST as createRequest } from '@/app/api/v1/queue/route'
 import type { apiRoute } from './handler'
@@ -74,6 +76,7 @@ describe('API writes', { tags: ['integration'] }, () => {
     tokens.editor = await mint(member, 'member', ['model:write'])
     tokens.scanOnly = await mint(admin, 'admin', ['library:scan'])
     tokens.settings = await mint(admin, 'admin', ['settings:read', 'settings:write'])
+    tokens.printers = await mint(member, 'member', ['printer:read', 'printer:send', 'print:write'])
     tokens.users = await mint(admin, 'admin', ['user:read'])
     tokens.demoted = await mint(demoted, 'admin', ['settings:read'])
   })
@@ -99,6 +102,38 @@ describe('API writes', { tags: ['integration'] }, () => {
     const refused = await send(moveModel, 'POST', tokens.editor!, body, { params })
     expect(refused.status).toBe(409)
     expect(refused.body.detail).toContain('already in that library')
+  })
+
+  it('lists a printer with no connection as one that takes no files', async () => {
+    const id = randomUUID()
+    await getDb()
+      .insert(schema.printHosts)
+      .values({ id, name: 'API ' + id, model: 'Ender 3' })
+    try {
+      const list = await listPrinters(
+        new Request('http://localhost/api/v1/printers?limit=100', {
+          headers: { Authorization: 'Bearer ' + tokens.printers },
+        }),
+        { params: Promise.resolve({}) },
+      )
+      const { data } = (await list.json()) as { data: { id: string }[] }
+      expect(data.find((printer) => printer.id === id)).toMatchObject({
+        model: 'Ender 3',
+        kind: 'reference',
+        protocol: 'none',
+        acceptedExtensions: [],
+      })
+      const status = await send(printerStatus, 'GET', tokens.printers!, undefined, {
+        params: { id },
+      })
+      expect(status.status).toBe(409)
+
+      const body = { modelPublicId: publicId, printerId: id }
+      const print = await send(logPrint, 'POST', tokens.printers!, body)
+      expect(print.body).toMatchObject({ printerId: id, printerName: 'API ' + id })
+    } finally {
+      await getDb().delete(schema.printHosts).where(eq(schema.printHosts.id, id))
+    }
   })
 
   describe('Idempotency-Key', () => {
@@ -233,6 +268,13 @@ describe('API writes', { tags: ['integration'] }, () => {
       )
       expect(finish.status).toBe(403)
       expect(finish.body.code).toBe('forbidden')
+
+      // Which printer it goes on is for whoever runs them, when asking and afterwards.
+      const printerId = randomUUID()
+      const chosen = { title: 'On that one', printerId }
+      expect((await send(createRequest, 'POST', tokens.viewer!, chosen)).status).toBe(403)
+      const moved = await send(patchRequest, 'PATCH', tokens.viewer!, { printerId }, { params })
+      expect(moved.status).toBe(403)
 
       const others = await send(createRequest, 'POST', tokens.member!, { title: 'Member asks' })
       const meddle = await send(

@@ -1,4 +1,4 @@
-// @covers SETUP-001 ACCOUNT-001 SCAN-001 BROWSE-001 BROWSE-002 MOVE-001 DELETE-001 UPLOAD-001 USER-003
+// @covers SETUP-001 ACCOUNT-001 SCAN-001 BROWSE-001 BROWSE-002 MOVE-001 DELETE-001 UPLOAD-001 USER-003 API-001
 // @bug 609569b b16b8da 9224bfd daf970a
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
@@ -8,6 +8,7 @@ import path from 'node:path'
 import { sql } from 'drizzle-orm'
 import { createDb, schema } from '@pb/db'
 import { createCollection, withLibraryScanLocks } from '@pb/core'
+import { createApiToken } from '@pb/auth/api-tokens'
 import { createThrowawayAccount } from '../lib/throwaway-account'
 
 // An ordinary tetrahedron, small enough to keep the smoke suite fast while
@@ -465,6 +466,88 @@ test('organise selected models together and keep their files when removing them'
       await db.execute(sql`DELETE FROM libraries WHERE id IN (${source}, ${target})`)
       await db.execute(sql`DELETE FROM collections WHERE name = ${`Bulk collection ${run}`}`)
       await db.execute(sql`DELETE FROM "user" WHERE email = ${email}`)
+    } finally {
+      await pool.end()
+    }
+  }
+})
+
+test('everyone manages their own API tokens on the API page, and an admin anyone’s', async ({
+  page,
+}) => {
+  const { db, pool } = createDb()
+  const run = randomUUID()
+  const email = `tokens-${run}@example.test`
+  const otherEmail = `tokens-other-${run}@example.test`
+  const password = `throwaway-${randomUUID()}`
+  const me = (token: string) =>
+    fetch('http://localhost:3000/api/v1/me', { headers: { authorization: `Bearer ${token}` } })
+  page.on('dialog', (dialog) => void dialog.accept())
+
+  try {
+    await createThrowawayAccount(db, { name: 'Token viewer', email, password })
+    const otherId = await createThrowawayAccount(db, {
+      name: 'Token owner',
+      email: otherEmail,
+      password,
+    })
+    await db.execute(
+      sql`UPDATE "user" SET role = 'viewer' WHERE email IN (${email}, ${otherEmail})`,
+    )
+    const other = await createApiToken(db, {
+      userId: otherId,
+      role: 'viewer',
+      name: 'Someone else’s script',
+      scopes: ['model:read'],
+      expiresAt: new Date(Date.now() + 86_400_000),
+    })
+
+    await page.goto('/login')
+    await page.locator('input[name="email"]').fill(email)
+    await page.locator('input[name="password"]').fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.waitForURL('http://localhost:3000/')
+
+    // A viewer reaches the page from the sidebar and is offered only their role's scopes.
+    await page.getByRole('link', { name: 'API', exact: true }).click()
+    await page.getByRole('button', { name: 'New token' }).click()
+    await expect(page.getByRole('checkbox', { name: /^model:read/ })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: /^model:write/ })).toHaveCount(0)
+    await page.getByLabel('Token name').fill('My script')
+    await page.getByRole('button', { name: 'Create token' }).click()
+    const token = await page.getByLabel('New token').inputValue()
+    expect((await me(token)).status).toBe(200)
+
+    await expect(page.getByRole('button', { name: 'Revoke My script' })).toBeVisible()
+    await expect(page.getByText('Someone else’s script')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Revoke My script' }).click()
+    await expect(page.getByText('Revoked My script.')).toBeVisible()
+    expect((await me(token)).status).toBe(401)
+
+    // The same page shows an admin everyone's tokens.
+    await db.execute(sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`)
+    await page.reload()
+    await expect(page.getByText(otherEmail)).toBeVisible()
+
+    // Demoted with that page still open, they can press both buttons, but the server refuses.
+    await page.getByRole('button', { name: 'New token' }).click()
+    await page.getByLabel('Token name').fill('Beyond my role')
+    await page.getByRole('checkbox', { name: /^model:write/ }).check()
+    await db.execute(sql`UPDATE "user" SET role = 'viewer' WHERE email = ${email}`)
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await expect(page.getByText(/Your role cannot use the .+ scope/)).toBeVisible()
+    await page.getByRole('button', { name: 'Revoke Someone else’s script' }).click()
+    await expect(page.getByText(/That token was not found/)).toBeVisible()
+    expect((await me(other.token)).status).toBe(200)
+
+    await db.execute(sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`)
+    await page.reload()
+    await page.getByRole('button', { name: 'Revoke Someone else’s script' }).click()
+    await expect(page.getByText('Revoked Someone else’s script.')).toBeVisible()
+    expect((await me(other.token)).status).toBe(401)
+  } finally {
+    try {
+      await db.execute(sql`DELETE FROM "user" WHERE email IN (${email}, ${otherEmail})`)
     } finally {
       await pool.end()
     }

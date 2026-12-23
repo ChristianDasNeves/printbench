@@ -19,6 +19,8 @@ does not publish anything. Prepare and finish one release at a time.
    printed added/removed table into the PR, and mention the dataset version in
    the release note. `release:check` warns when the snapshot is over 30 days
    old; releasing with older data is allowed, for example when upstream is down.
+   `npm run printers:update` does the same for the printer catalogue
+   (`docs/printer-catalog.md`). It has no age check.
 4. Update the companion documentation for changed behaviour, including migrations,
    backup/restore guidance and environment-variable reference changes. The app
    repository owns release notes, contributor setup/checks, invariants, security
