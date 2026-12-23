@@ -93,7 +93,7 @@ export async function seedDemo(db: Database, userId: string, now = new Date()): 
     })
   }
 
-  for (const request of REQUESTS) {
+  for (const [index, request] of REQUESTS.entries()) {
     const { id } = await createRequest(
       db,
       {
@@ -110,6 +110,9 @@ export async function seedDemo(db: Database, userId: string, now = new Date()): 
       userId,
     )
     if (request.status) await setRequestStatus(db, id, request.status, { userId })
+    // Asked one a day, in reference order. All asked today, an overdue one would make no sense.
+    await db.execute(sql`
+      UPDATE print_requests SET created_at = ${ago(REQUESTS.length - index)} WHERE id = ${id}`)
   }
 }
 
@@ -501,11 +504,12 @@ interface SeedRequest {
   by: string
   quantity: number
   priority: 'low' | 'normal' | 'high'
+  /** Negative for one that is already overdue. */
   dueInDays?: number
   material?: string
   colorHex?: string
   notes?: string
-  status?: 'printing' | 'done'
+  status?: 'printing' | 'failed' | 'reprint' | 'done'
 }
 
 const REQUESTS: SeedRequest[] = [
@@ -548,6 +552,7 @@ const REQUESTS: SeedRequest[] = [
     by: 'Priya',
     quantity: 1,
     priority: 'low',
+    dueInDays: -1,
     material: 'PETG',
     colorHex: '#f2701d',
   },
@@ -560,6 +565,39 @@ const REQUESTS: SeedRequest[] = [
     dueInDays: 14,
     material: 'PLA+',
     colorHex: '#ece9e1',
+  },
+  {
+    title: 'Dice Tower',
+    model: 'Tabletop/Dice Tower',
+    by: 'Jordan',
+    quantity: 1,
+    priority: 'normal',
+    dueInDays: 3,
+    material: 'PLA',
+    colorHex: '#23262f',
+    notes: 'Came loose from the bed halfway up.',
+    status: 'failed',
+  },
+  {
+    // The first attempt is the partial print of this model in PRINTS.
+    title: 'Fidget Gear Set',
+    model: 'Toys & Gifts/Fidget Gear Set',
+    by: 'Sam',
+    quantity: 1,
+    priority: 'normal',
+    dueInDays: 7,
+    material: 'PLA',
+    colorHex: '#2fa6a0',
+    notes: 'The gears bind. Same again with more clearance.',
+    status: 'reprint',
+  },
+  {
+    // No model on purpose: a request can come before the file does.
+    title: 'Kitchen roll holder',
+    by: 'Alex',
+    quantity: 1,
+    priority: 'normal',
+    notes: 'Wall mounted, about 28 cm wide. Needs designing.',
   },
   {
     title: 'Cable Clips (12 mm)',
