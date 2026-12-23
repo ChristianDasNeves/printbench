@@ -204,8 +204,30 @@ export function shots(models: Record<string, string>): Shot[] {
     {
       file: 'guide/queue-add.png',
       url: '/queue',
+      height: 1000,
       act: async (page) => {
-        await click(page, 'Add requests')
+        await click(page, 'New request')
+        await page.getByRole('radio', { name: /Not in the library yet/ }).check()
+        await page.getByRole('textbox', { name: 'What is it?' }).fill('Lamp shade adapter')
+        await page.getByRole('textbox', { name: 'Notes' }).fill('E27 to E14, has to take 60 °C.')
+        await page.getByRole('combobox', { name: 'Requested by' }).first().fill('Priya')
+        await click(page, 'One more')
+      },
+    },
+    {
+      file: 'guide/queue-start.png',
+      url: '/queue?filter=requested',
+      act: async (page) => {
+        await click(page, /^Start printing/)
+        await see(page, 'Which printer is it going on?')
+      },
+    },
+    {
+      file: 'guide/queue-paste.png',
+      url: '/queue',
+      height: 900,
+      act: async (page) => {
+        await click(page, 'Paste a list')
         await page
           .getByRole('textbox', { name: 'What needs printing' })
           .fill('Bud Vase x2\n- cable clips x4\n3x heart keychain\nsomething to hold the pens')
@@ -224,6 +246,12 @@ export function shots(models: Record<string, string>): Shot[] {
 
     { file: 'guide/upload.png', url: '/upload', height: 1250 },
     { file: 'guide/account.png', url: '/settings' },
+    {
+      file: 'guide/api-token-new.png',
+      url: '/admin/api',
+      height: 1000,
+      act: (page) => click(page, 'New token'),
+    },
 
     { file: 'admin/libraries.png', url: '/admin/libraries' },
     {
@@ -242,8 +270,34 @@ export function shots(models: Record<string, string>): Shot[] {
     {
       file: 'admin/printers-add.png',
       url: '/admin/printers',
-      act: (page) => click(page, 'Add a printer'),
+      act: async (page) => {
+        await click(page, 'Add a printer')
+        await page.getByLabel('Manufacturer').selectOption('Bambu Lab')
+        await page.getByLabel('Model').selectOption('P1S')
+        for (let more = 0; more < 5; more++) await click(page, 'One more')
+        await see(page, 'Adds P1S 1 to P1S 6. Rename any of them later.')
+      },
     },
+    {
+      file: 'admin/printers-connect.png',
+      url: '/admin/printers',
+      height: 980,
+      act: (page) => click(page, 'Edit Workshop MK4S'),
+    },
+    {
+      file: 'admin/printers-bambu.png',
+      url: '/admin/printers',
+      act: async (page) => {
+        await page
+          .getByRole('heading', { name: 'Bambu Cloud', exact: false })
+          .first()
+          .evaluate((element) => {
+            element.scrollIntoView({ block: 'start' })
+            window.scrollBy(0, -32)
+          })
+      },
+    },
+    { file: 'admin/people.png', url: '/admin/people' },
     { file: 'admin/users.png', url: '/admin/users' },
     {
       file: 'admin/users-invite.png',

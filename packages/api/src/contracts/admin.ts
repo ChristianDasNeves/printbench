@@ -84,6 +84,8 @@ const settingsFields = {
   webhookAllowPrivateNetworks: z.boolean(),
   /** Days camera pictures are kept when their print job is not attached to a logged print. */
   cameraSnapshotRetentionDays: z.number().int().min(1).max(365),
+  /** What new queue references start with: PB gives PB-001. Existing ones keep theirs. */
+  queueReferencePrefix: z.string().regex(/^[A-Za-z0-9]{1,8}$/, '1 to 8 letters or numbers'),
 }
 
 export const settingsSchema = z.object(settingsFields).meta({ id: 'Settings' })

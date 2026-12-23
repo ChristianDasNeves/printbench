@@ -41,6 +41,7 @@
     "mesh/threemf-memory",
     "mesh/threemf-metadata",
     "mesh/threemf-write",
+    "printer-catalog/normalise",
     "scripts/release-metadata",
     "scripts/test-map",
     "web/activity",
@@ -121,7 +122,7 @@
     },
     {
       "id": "API-001",
-      "title": "I make an API token in Settings, a script uses it, and it stops working when I revoke it or it expires",
+      "title": "I make an API token on the API page, a script uses it, and it stops working when I revoke it or it expires",
       "persona": "member",
       "tier": "pr",
       "deployments": ["compose"],
@@ -464,9 +465,25 @@
       "source": "admin/cameras.md"
     },
     {
+      "id": "PRINTER-004",
+      "title": "I list every printer I own by make and model, connected or not, and see what is queued for and was printed on each",
+      "persona": "admin",
+      "tier": "nightly",
+      "deployments": ["compose"],
+      "source": "admin/printers.md"
+    },
+    {
       "id": "QUEUE-001",
       "title": "I request a print and a member works through the queue",
       "persona": "viewer",
+      "tier": "nightly",
+      "deployments": ["compose"],
+      "source": "guide/print-queue.md"
+    },
+    {
+      "id": "QUEUE-002",
+      "title": "I quote a customer their request's reference, and see who asked for what and which printer it is on",
+      "persona": "member",
       "tier": "nightly",
       "deployments": ["compose"],
       "source": "guide/print-queue.md"

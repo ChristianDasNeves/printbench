@@ -1,5 +1,5 @@
 {
-  "id": "e3cca8d4-d571-471e-9a4d-96b5a3efa085",
+  "id": "222526fb-8efc-4a55-a214-f83553699d6c",
   "prevId": "6b1c9210-234b-4789-a8f8-c0b3e4172643",
   "version": "7",
   "dialect": "postgresql",
@@ -3153,6 +3153,19 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
+        "number": {
+          "name": "number",
+          "type": "serial",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference_prefix": {
+          "name": "reference_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PB'"
+        },
         "title": {
           "name": "title",
           "type": "text",
@@ -3162,6 +3175,12 @@
         "notes": {
           "name": "notes",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requester_id": {
+          "name": "requester_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -3220,6 +3239,24 @@
         },
         "color_hex": {
           "name": "color_hex",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "print_host_id": {
+          "name": "print_host_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bambu_printer_id": {
+          "name": "bambu_printer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "printer_name": {
+          "name": "printer_name",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -3307,6 +3344,36 @@
           "method": "btree",
           "with": {}
         },
+        "print_requests_number_idx": {
+          "name": "print_requests_number_idx",
+          "columns": [
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "print_requests_requester_idx": {
+          "name": "print_requests_requester_idx",
+          "columns": [
+            {
+              "expression": "requester_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "print_requests_creator_idx": {
           "name": "print_requests_creator_idx",
           "columns": [
@@ -3340,6 +3407,19 @@
         }
       },
       "foreignKeys": {
+        "print_requests_requester_id_requesters_id_fk": {
+          "name": "print_requests_requester_id_requesters_id_fk",
+          "tableFrom": "print_requests",
+          "tableTo": "requesters",
+          "columnsFrom": [
+            "requester_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "print_requests_requested_by_user_id_user_id_fk": {
           "name": "print_requests_requested_by_user_id_user_id_fk",
           "tableFrom": "print_requests",
@@ -3379,6 +3459,32 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
+        "print_requests_print_host_id_print_hosts_id_fk": {
+          "name": "print_requests_print_host_id_print_hosts_id_fk",
+          "tableFrom": "print_requests",
+          "tableTo": "print_hosts",
+          "columnsFrom": [
+            "print_host_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "print_requests_bambu_printer_id_bambu_cloud_printers_id_fk": {
+          "name": "print_requests_bambu_printer_id_bambu_cloud_printers_id_fk",
+          "tableFrom": "print_requests",
+          "tableTo": "bambu_cloud_printers",
+          "columnsFrom": [
+            "bambu_printer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "print_requests_print_run_id_print_runs_id_fk": {
           "name": "print_requests_print_run_id_print_runs_id_fk",
           "tableFrom": "print_requests",
@@ -3406,6 +3512,60 @@
           "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "print_requests_one_printer": {
+          "name": "print_requests_one_printer",
+          "value": "\"print_requests\".\"print_host_id\" IS NULL OR \"print_requests\".\"bambu_printer_id\" IS NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.requesters": {
+      "name": "requesters",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "requesters_name_idx": {
+          "name": "requesters_name_idx",
+          "columns": [
+            {
+              "expression": "lower(\"name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -3726,12 +3886,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "upload_metadata": {
-          "name": "upload_metadata",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "state": {
           "name": "state",
@@ -4944,12 +5098,6 @@
         "stored_path": {
           "name": "stored_path",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "upload_metadata": {
-          "name": "upload_metadata",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -7389,7 +7537,9 @@
         "requested",
         "printing",
         "done",
-        "cancelled"
+        "cancelled",
+        "failed",
+        "reprint"
       ]
     },
     "public.print_status": {
