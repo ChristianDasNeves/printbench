@@ -26,6 +26,7 @@ function row(token: Omit<ApiTokenSummary, 'scopes'> & { scopes: readonly string[
     createdVia: token.createdVia,
     createdAt: token.createdAt.toISOString(),
     expiresAt: token.expiresAt?.toISOString() ?? null,
+    // Only needs to be right as of page load: the server refuses an expired token whatever this says.
     expired: token.expiresAt !== null && token.expiresAt.getTime() <= Date.now(),
     lastUsedAt: token.lastUsedAt?.toISOString() ?? null,
     lastUsedFrom: token.lastUsedIp,

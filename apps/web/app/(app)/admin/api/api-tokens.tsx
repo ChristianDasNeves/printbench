@@ -409,7 +409,8 @@ function TokenForm({
           {pending && <Loader2 className="animate-spin" />}
           Create token
         </Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>
+        {/* Closing mid-request would let the late result close, and empty, a form opened since. */}
+        <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
           Cancel
         </Button>
       </div>

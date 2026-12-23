@@ -528,7 +528,15 @@ test('everyone manages their own API tokens on the API page, and an admin anyone
     await db.execute(sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`)
     await page.reload()
     await expect(page.getByText(otherEmail)).toBeVisible()
+
+    // Demoted with that page still open, they can press Revoke, but the server refuses.
+    await db.execute(sql`UPDATE "user" SET role = 'viewer' WHERE email = ${email}`)
+    await page.getByRole('button', { name: 'Revoke Someone else’s script' }).click()
+    await expect(page.getByText(/That token was not found/)).toBeVisible()
     expect((await me(other.token)).status).toBe(200)
+
+    await db.execute(sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`)
+    await page.reload()
     await page.getByRole('button', { name: 'Revoke Someone else’s script' }).click()
     await expect(page.getByText('Revoked Someone else’s script.')).toBeVisible()
     expect((await me(other.token)).status).toBe(401)
