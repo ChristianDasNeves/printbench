@@ -52,7 +52,14 @@ function describe(printer: PrinterView): string {
     .join(' · ')
 }
 
-export function PrinterList({ printers }: { printers: PrinterView[] }) {
+export function PrinterList({
+  printers,
+  canConnect,
+}: {
+  printers: PrinterView[]
+  /** False on the demo, where a printer may be listed but not given an address. */
+  canConnect: boolean
+}) {
   const router = useRouter()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
@@ -98,6 +105,7 @@ export function PrinterList({ printers }: { printers: PrinterView[] }) {
       <PrinterForm
         printer={printer}
         printers={printers}
+        canConnect={canConnect}
         onCancel={close}
         onDone={() => {
           // What was said about the old address no longer applies.

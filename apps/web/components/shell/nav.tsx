@@ -101,7 +101,7 @@ export const NAV_SECTIONS: { title?: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/libraries', label: 'Libraries', icon: 'drive', requires: 'library:manage' },
       { href: '/admin/storage', label: 'Storage', icon: 'cloud', requires: 'library:manage' },
-      { href: '/admin/printers', label: 'Printers', icon: 'printer', requires: 'printhost:manage' },
+      { href: '/admin/printers', label: 'Printers', icon: 'printer', requires: 'printer:manage' },
       {
         href: '/admin/health',
         label: 'Diagnostics',

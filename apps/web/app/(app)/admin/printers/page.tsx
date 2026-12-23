@@ -14,19 +14,13 @@ export const metadata = { title: 'Printers' }
 
 export default async function PrintersPage() {
   const user = await getSessionUser()
-  if (
-    !can({ id: user?.id ?? '', role: user?.role ?? null, banned: user?.banned }, 'printhost:manage')
-  ) {
+  const policyUser = { id: user?.id ?? '', role: user?.role ?? null, banned: user?.banned }
+  if (!can(policyUser, 'printer:manage')) {
     return <NotPermitted what="printer management" />
   }
 
-  const db = getDb()
-  const [bambu, blink, retentionDays, printers] = await Promise.all([
-    readBambuMonitorSettings(db),
-    readBlinkSettings(db),
-    getSetting(db, 'cameraSnapshotRetentionDays'),
-    listManagedPrinters(db),
-  ])
+  const canConnect = can(policyUser, 'printhost:manage')
+  const printers = await listManagedPrinters(getDb())
 
   return (
     <>
@@ -36,6 +30,7 @@ export default async function PrintersPage() {
       />
 
       <PrinterList
+        canConnect={canConnect}
         printers={printers.map((printer) => ({
           id: printer.id,
           name: printer.name,
@@ -53,6 +48,28 @@ export default async function PrintersPage() {
         }))}
       />
 
+      {canConnect ? (
+        <ConnectedServices />
+      ) : (
+        // An admin who may not connect anything can only be on the demo.
+        <p className="mt-8 text-sm text-[var(--color-ink-muted)]">
+          This public demo keeps printer addresses, Bambu Cloud and Blink cameras switched off. They
+          work as normal on your own PrintBench.
+        </p>
+      )}
+    </>
+  )
+}
+
+async function ConnectedServices() {
+  const db = getDb()
+  const [bambu, blink, retentionDays] = await Promise.all([
+    readBambuMonitorSettings(db),
+    readBlinkSettings(db),
+    getSetting(db, 'cameraSnapshotRetentionDays'),
+  ])
+  return (
+    <>
       <div className="mt-8">
         <BambuCloudSettings settings={bambu} />
       </div>

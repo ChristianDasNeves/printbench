@@ -53,6 +53,7 @@ export type Action =
   | 'printhost:view-status'
   // Administration
   | 'library:manage'
+  | 'printer:manage'
   | 'printhost:manage'
   | 'user:manage'
   | 'settings:manage'
@@ -103,6 +104,9 @@ const MINIMUM: Record<Action, Role> = {
   'printhost:view-status': ROLES.member,
 
   'library:manage': ROLES.admin,
+  // The list of printers. Connecting one, by address, Bambu Cloud or a camera,
+  // is 'printhost:manage', so a demo can offer the first without the second.
+  'printer:manage': ROLES.admin,
   'printhost:manage': ROLES.admin,
   'user:manage': ROLES.admin,
   'settings:manage': ROLES.admin,
@@ -133,7 +137,8 @@ export interface PolicyUser {
  * Users and invitations would let one visitor lock out the next; backups hold
  * every credential; diagnostics show how the host is run; print hosts make the
  * server connect to any address a stranger types. The rest of the admin UI
- * stays open, because showing it is the point of a demo.
+ * stays open, because showing it is the point of a demo. That includes the list
+ * of printers ('printer:manage'): printer-service refuses an address there.
  */
 const DEMO_DENIED: ReadonlySet<Action> = new Set([
   'user:manage',

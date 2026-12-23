@@ -8,6 +8,7 @@
 
 import { and, eq, sql } from 'drizzle-orm'
 import { schema, type Database } from '@pb/db'
+import { DEMO_UNAVAILABLE, isDemoMode } from '../config/demo'
 import { encryptSecret } from '../security/secret-box'
 import { isValidEndpoint, type PrintHostProtocol } from './print-hosts'
 import {
@@ -183,6 +184,8 @@ function clean(input: PrinterInput) {
     }
     return { name, manufacturer, model, endpoint: null, protocol: null }
   }
+  // Visitors may keep a list of printers, but never say where the server connects.
+  if (isDemoMode()) throw new PrinterValidationError(DEMO_UNAVAILABLE)
   if (!isValidEndpoint(endpoint)) {
     throw new PrinterValidationError(
       'The address must be a full http or https URL, such as http://octopi.local.',
