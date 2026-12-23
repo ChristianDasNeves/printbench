@@ -1,7 +1,7 @@
-// @covers PRINTER-001 PRINTER-004
+// @covers PRINTER-001 PRINTER-004 DEMO-001
 import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDb, schema } from '@pb/db'
 import { readBambuPrinterReport, setBambuPrinterSelection } from './bambu-monitor'
 import { listPrints, logPrint, printSuggestions, updatePrint } from './print-service'
@@ -130,6 +130,33 @@ describe('the printer list', { tags: ['integration'] }, () => {
     await expect(
       createPrinters(db, { name: 'Y', endpoint: 'ftp://y', protocol: 'octoprint' }),
     ).rejects.toThrow(/http/)
+  })
+
+  it('lets a demo visitor list printers, but never give one an address', async () => {
+    vi.stubEnv('PRINTBENCH_DEMO', '1')
+    try {
+      const address = { endpoint: 'http://192.168.1.42', protocol: 'octoprint' } as const
+      const created = await createPrinters(db, { name: 'P1S', model: 'P1S' }, 3)
+      const { id } = created[0]!
+      expect(await updatePrinter(db, id, { name: 'Front P1S' })).toBe(true)
+
+      await expect(createPrinters(db, { name: 'Probe', ...address })).rejects.toThrow(
+        PrinterValidationError,
+      )
+      await expect(updatePrinter(db, id, { name: 'Front P1S', ...address })).rejects.toThrow(
+        PrinterValidationError,
+      )
+
+      const listed = await listManagedPrinters(db)
+      expect(listed.map(({ name, endpoint }) => [name, endpoint])).toEqual([
+        ['Front P1S', null],
+        ['P1S 2', null],
+        ['P1S 3', null],
+      ])
+      expect(await deletePrinter(db, id)).toEqual({ name: 'Front P1S' })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('forgets the key and when it last answered once the address is taken away', async () => {

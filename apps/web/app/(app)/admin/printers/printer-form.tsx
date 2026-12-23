@@ -64,12 +64,15 @@ function suggestedName(manufacturer: string, model: string): string {
 export function PrinterForm({
   printer,
   printers,
+  canConnect,
   onDone,
   onCancel,
 }: {
   printer: PrinterView | null
   /** Every printer, to keep names apart. */
   printers: PrinterView[]
+  /** Whether to offer an address at all. */
+  canConnect: boolean
   onDone: () => void
   onCancel: () => void
 }) {
@@ -275,11 +278,12 @@ export function PrinterForm({
         )}
       </div>
 
-      {several ? (
+      {canConnect && several && (
         <p className="text-xs text-[var(--color-ink-faint)]">
           To send files to one of these, edit it afterwards and add its address.
         </p>
-      ) : (
+      )}
+      {canConnect && !several && (
         <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border)] p-3">
           <label className="flex items-start gap-2.5 text-sm">
             <input

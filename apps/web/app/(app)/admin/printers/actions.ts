@@ -22,12 +22,10 @@ export type PrinterFormInput = PrinterInput
 
 const GONE = { ok: false, error: 'That printer no longer exists.' } as const
 
-async function requireAdmin() {
+/** 'printer:manage' is the list itself; anything that uses a connection is 'printhost:manage'. */
+async function requireAdmin(action: 'printer:manage' | 'printhost:manage') {
   const user = await requireUser()
-  assertCan(
-    { id: user.id, role: user.role ?? null, banned: user.banned ?? false },
-    'printhost:manage',
-  )
+  assertCan({ id: user.id, role: user.role ?? null, banned: user.banned ?? false }, action)
   return user
 }
 
@@ -48,7 +46,7 @@ function described(input: PrinterInput) {
 
 export async function addPrinters(input: PrinterFormInput, quantity: number): Promise<Result> {
   try {
-    const actor = await requireAdmin()
+    const actor = await requireAdmin('printer:manage')
     const created = await createPrinters(getDb(), input, quantity)
     for (const { id, name } of created) {
       await audit(actor, 'printer.created', { type: 'printer', id, label: name }, described(input))
@@ -62,7 +60,7 @@ export async function addPrinters(input: PrinterFormInput, quantity: number): Pr
 
 export async function savePrinter(id: string, input: PrinterFormInput): Promise<Result> {
   try {
-    const actor = await requireAdmin()
+    const actor = await requireAdmin('printer:manage')
     if (!(await updatePrinter(getDb(), id, input))) return GONE
     await audit(
       actor,
@@ -83,7 +81,7 @@ export async function savePrinter(id: string, input: PrinterFormInput): Promise<
 
 export async function removePrinter(id: string): Promise<Result> {
   try {
-    const actor = await requireAdmin()
+    const actor = await requireAdmin('printer:manage')
     const removed = await deletePrinter(getDb(), id)
     if (!removed) return GONE
     await audit(actor, 'printer.deleted', { type: 'printer', id, label: removed.name })
@@ -97,7 +95,7 @@ export async function removePrinter(id: string): Promise<Result> {
 /** Two entries for one machine: one added by hand, one that came from Bambu Cloud. */
 export async function mergePrinter(keepId: string, monitoredId: string): Promise<Result> {
   try {
-    const actor = await requireAdmin()
+    const actor = await requireAdmin('printhost:manage')
     const { name, merged } = await mergeMonitoredPrinter(getDb(), keepId, monitoredId)
     await audit(actor, 'printer.updated', { type: 'printer', id: keepId, label: name }, { merged })
     revalidatePath('/admin/printers')
@@ -118,7 +116,7 @@ type ProbeResult = { ok: true; version?: string; state?: string } | { ok: false;
  */
 export async function testPrinter(id: string): Promise<ProbeResult> {
   try {
-    await requireAdmin()
+    await requireAdmin('printhost:manage')
 
     // Also records when it last answered, so the list can show it without probing each one.
     const status = await probePrinter(getDb(), id)
