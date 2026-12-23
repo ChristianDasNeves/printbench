@@ -456,9 +456,14 @@ async function runMakerWorldImport(
         // preserves an edit made after an interrupted attempt, even without a link.
         await db.transaction(async (transaction) => {
           const tx = transaction as unknown as Database
-          const locked = await tx.execute<{ embedded_metadata_state: string }>(sql`
-        SELECT embedded_metadata_state FROM models WHERE id = ${imported.id} FOR UPDATE
-      `)
+          const locked = await tx.execute<{
+            embedded_metadata_state: string
+            creator: string | null
+          }>(sql`
+            SELECT m.embedded_metadata_state, c.name AS creator
+            FROM models m LEFT JOIN creators c ON c.id = m.creator_id
+            WHERE m.id = ${imported.id} FOR UPDATE OF m
+          `)
           if (!locked.rows[0])
             throw new MakerWorldImportError('The downloaded model no longer exists.')
           const [previousSource] = await tx
@@ -489,8 +494,26 @@ async function runMakerWorldImport(
             )
             if (!saved.ok)
               throw new MakerWorldImportError('The downloaded model metadata could not be saved.')
+          } else if (
+            metadata?.creator &&
+            metadata.creator.toLowerCase() !== locked.rows[0].creator?.toLowerCase()
+          ) {
+            throw new MakerWorldImportError(
+              'This model already has saved details. Clear the Creator field and retry, then change the creator on the model page.',
+            )
           }
-          if (!previousSource && metadata) await applyUploadMetadata(tx, [imported.id], metadata)
+          if (metadata) {
+            // The source link guards provider defaults. Explicit retry selections
+            // are additive, and committing them consumes them even if queueing fails.
+            await applyUploadMetadata(tx, [imported.id], {
+              tags: metadata.tags,
+              collections: metadata.collections,
+            })
+            await tx
+              .update(schema.modelImports)
+              .set({ uploadMetadata: null })
+              .where(eq(schema.modelImports.id, id))
+          }
           await tx
             .insert(schema.modelLinks)
             .values({
