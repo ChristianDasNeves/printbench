@@ -13,7 +13,13 @@ import { createHash } from 'node:crypto'
 import { asc, eq, sql } from 'drizzle-orm'
 import sharp from 'sharp'
 import { schema, type Database } from '@pb/db'
-import { createSpool, encryptSecret, getPreviewStore, reconcilePrintUsage } from '@pb/core'
+import {
+  createSpool,
+  encryptSecret,
+  ensureBambuPrinter,
+  getPreviewStore,
+  reconcilePrintUsage,
+} from '@pb/core'
 import { seedCameraJob, storeCameraPicture } from '@pb/core/camera-pictures'
 import { renderPhoto } from '@pb/mesh'
 import { createThrowawayAccount } from '../lib/throwaway-account'
@@ -154,15 +160,30 @@ export async function seed(db: Database, userId: string) {
   }
 
   await db.insert(schema.printHosts).values([
-    { name: 'Voron 2.4', protocol: 'moonraker', endpoint: 'http://voron.local:7125' },
+    {
+      name: 'Voron 2.4',
+      manufacturer: 'Voron',
+      model: '2.4 350',
+      protocol: 'moonraker',
+      endpoint: 'http://voron.local:7125',
+    },
+    // Two with no connection, which is most of what people own.
+    { name: 'Ender 3 V3', manufacturer: 'Creality', model: 'Ender 3 V3' },
+    { name: 'Resin corner', manufacturer: 'Elegoo', model: 'Saturn 4 Ultra' },
     {
       name: 'Workshop MK4S',
+      manufacturer: 'Prusa',
+      model: 'MK4S',
       protocol: 'prusalink',
       endpoint: 'http://192.168.1.42',
       // Never read: the page only says that a key is stored.
       credentials: 'placeholder',
     },
   ])
+  // Adding a printer claims the prints already logged under its name.
+  await db.execute(sql`
+    UPDATE print_runs SET print_host_id = h.id FROM print_hosts h
+    WHERE h.name = print_runs.printer_name`)
 
   const requests = [
     ['Rocket', 'Rocket Shelf Ornament', 2, 'printing', 'Sam', 'Voron 2.4', '2099-08-14', null],
@@ -423,6 +444,8 @@ export async function seedPrinter(db: Database) {
       watchedSince: daysAgo(5),
     })
     .returning()
+  // As choosing it on the Printers screen would.
+  await db.transaction((tx) => ensureBambuPrinter(tx, printer!))
   await db.insert(schema.bambuCloudStatus).values({
     printerId: printer!.id,
     connectionGeneration: connection!.generation,

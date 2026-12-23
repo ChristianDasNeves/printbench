@@ -264,7 +264,32 @@ export function shots(models: Record<string, string>): Shot[] {
     {
       file: 'admin/printers-add.png',
       url: '/admin/printers',
-      act: (page) => click(page, 'Add a printer'),
+      act: async (page) => {
+        await click(page, 'Add a printer')
+        await page.getByLabel('Manufacturer').selectOption('Bambu Lab')
+        await page.getByLabel('Model').selectOption('P1S')
+        for (let more = 0; more < 5; more++) await click(page, 'One more')
+        await see(page, 'Adds P1S 1 to P1S 6. Rename any of them later.')
+      },
+    },
+    {
+      file: 'admin/printers-connect.png',
+      url: '/admin/printers',
+      height: 980,
+      act: (page) => click(page, 'Edit Workshop MK4S'),
+    },
+    {
+      file: 'admin/printers-bambu.png',
+      url: '/admin/printers',
+      act: async (page) => {
+        await page
+          .getByRole('heading', { name: 'Bambu Cloud', exact: false })
+          .first()
+          .evaluate((element) => {
+            element.scrollIntoView({ block: 'start' })
+            window.scrollBy(0, -32)
+          })
+      },
     },
     { file: 'admin/people.png', url: '/admin/people' },
     { file: 'admin/users.png', url: '/admin/users' },

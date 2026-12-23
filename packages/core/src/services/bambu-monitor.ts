@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { schema, type Database } from '@pb/db'
 import { decryptSecret, encryptSecret } from '../security/secret-box'
 import { assertCan } from '../policy/policy'
+import { ensureBambuPrinter } from './printer-service'
 import {
   BAMBU_MQTT_HOST,
   BAMBU_MQTT_PORT,
@@ -20,7 +21,10 @@ const {
   bambuCloudPrinters: printers,
   bambuCloudStatus: statuses,
 } = schema
-const publicPrinter = { id: printers.id, name: printers.name, model: printers.model }
+/** The name given to it on the Printers screen, or Bambu's own until it is on that list. */
+export const bambuPrinterName = sql<string>`coalesce(
+  (select h.name from print_hosts h where h.bambu_serial = ${printers.serial}), ${printers.name})`
+const publicPrinter = { id: printers.id, name: bambuPrinterName, model: printers.model }
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 export type BambuAvailability = (typeof statuses.$inferSelect)['availability']
@@ -123,6 +127,7 @@ export async function setBambuPrinterSelection(
           .update(printers)
           .set({ selected, watchedSince: new Date() })
           .where(eq(printers.id, id))
+      await ensureBambuPrinter(tx, printer)
       return
     }
     // Its status goes with it. One Bambu no longer lists has nothing left to offer.
@@ -228,7 +233,7 @@ async function readBambuPrinterStatus(db: Database, now: Date, includeUnselected
       ),
     )
     .where(includeUnselected ? undefined : eq(printers.selected, true))
-    .orderBy(asc(printers.name), asc(printers.id))
+    .orderBy(asc(bambuPrinterName), asc(printers.id))
 
   // Whether Bambu is accepting this account's sign-in for any printer it lists.
   const accountWorks = rows.some(
@@ -304,6 +309,20 @@ export async function readBambuDashboard(db: Database, now = new Date()) {
           : availability,
     }),
   )
+}
+
+/** The latest report for one printer on the Printers screen. Null unless it is being followed. */
+export async function readBambuPrinterReport(
+  db: Database,
+  printerId: string,
+): Promise<BambuDashboardPrinter | null> {
+  const [device] = await db
+    .select({ id: printers.id })
+    .from(printers)
+    .innerJoin(schema.printHosts, eq(schema.printHosts.bambuSerial, printers.serial))
+    .where(eq(schema.printHosts.id, printerId))
+  if (!device) return null
+  return (await readBambuDashboard(db)).find(({ id }) => id === device.id) ?? null
 }
 
 export async function readBambuWorkerConfig(db: Database) {

@@ -54,7 +54,7 @@ export interface RequestInput {
   material?: string | null
   colorHex?: string | null
   dueAt?: Date | null
-  /** A networked or Bambu printer; see request-printers. */
+  /** Any printer on the list; see request-printers. */
   printerId?: string | null
 }
 
@@ -246,16 +246,14 @@ export async function createRequest(
     INSERT INTO print_requests AS r
       (reference_prefix, title, notes, requester_id, requested_by, requested_by_user_id,
        model_id, model_file_id, quantity, priority, material, color_hex, due_at,
-       print_host_id, bambu_printer_id, printer_name, created_by)
+       print_host_id, printer_name, created_by)
     VALUES (${prefix}, ${title}, ${trimTo(input.notes, MAX_NOTES)},
             ${requester?.id ?? null}, ${requester?.name ?? null},
             ${input.requestedByUserId ?? null}, ${modelId}, ${modelFileId},
             ${quantity}, ${priority}::print_request_priority,
             ${trimTo(input.material, MAX_NAME)}, ${colorHex},
             ${input.dueAt ?? null},
-            ${printer?.kind === 'network' ? printer.id : null},
-            ${printer?.kind === 'bambu' ? printer.id : null},
-            ${printer?.name ?? null}, ${createdBy})
+            ${printer?.id ?? null}, ${printer?.name ?? null}, ${createdBy})
     RETURNING id, ${REFERENCE} AS reference`)
 
   const { id, reference } = rows.rows[0]!
@@ -344,7 +342,8 @@ export async function updateRequest(
      * the request corrects that too, unless somebody has edited the print since.
      */
     await db.execute(sql`
-      UPDATE print_runs SET printer_name = ${printer?.name ?? null}, updated_at = now()
+      UPDATE print_runs SET print_host_id = ${printer?.id ?? null},
+        printer_name = ${printer?.name ?? null}, updated_at = now()
       FROM print_requests r
       WHERE r.id = ${requestId} AND print_runs.id = r.print_run_id
         AND print_runs.printer_name IS NOT DISTINCT FROM r.printer_name`)
@@ -408,12 +407,13 @@ export async function setRequestStatus(
     quantity: number
     requested_by: string | null
     notes: string | null
+    print_host_id: string | null
     printer_name: string | null
     print_run_id: string | null
   }>(sql`
     SELECT ${REFERENCE} AS reference, r.status, r.model_id, r.model_file_id, r.material,
            r.color_hex, r.quantity, coalesce(p.name, r.requested_by) AS requested_by,
-           r.notes, r.printer_name, r.print_run_id
+           r.notes, r.print_host_id, r.printer_name, r.print_run_id
     FROM print_requests r LEFT JOIN requesters p ON p.id = r.requester_id
     WHERE r.id = ${requestId} LIMIT 1`)
 
@@ -421,7 +421,10 @@ export async function setRequestStatus(
   if (!current) throw new RequestValidationError('That request is no longer in the queue.')
 
   let printRunId = current.print_run_id
-  const printerName = assigned === undefined ? current.printer_name : (assigned?.name ?? null)
+  const printer =
+    assigned === undefined
+      ? { id: current.print_host_id, name: current.printer_name }
+      : { id: assigned?.id ?? null, name: assigned?.name ?? null }
 
   if (next !== current.status) {
     const was = LOGGED_AS[current.status]
@@ -448,7 +451,8 @@ export async function setRequestStatus(
         modelId: current.model_id,
         modelFileId: current.model_file_id,
         userId: options.userId ?? null,
-        printerName,
+        // By id where there is one: the name alone may be shared or since reused.
+        ...(printer.id ? { printerId: printer.id } : { printerName: printer.name }),
         material: current.material,
         colorHex: current.color_hex,
         status: becomes,
@@ -568,13 +572,8 @@ async function printerFor(
   return printer
 }
 
-/** Both links are written every time, so moving between kinds never leaves two. */
 function assignPrinter(printer: QueuePrinter | null): ReturnType<typeof sql>[] {
-  return [
-    sql`print_host_id = ${printer?.kind === 'network' ? printer.id : null}`,
-    sql`bambu_printer_id = ${printer?.kind === 'bambu' ? printer.id : null}`,
-    sql`printer_name = ${printer?.name ?? null}`,
-  ]
+  return [sql`print_host_id = ${printer?.id ?? null}`, sql`printer_name = ${printer?.name ?? null}`]
 }
 
 /** Attaches the request to a model, or clears the link when modelId is null. */
@@ -659,14 +658,12 @@ const SELECT_REQUEST = sql`
            ORDER BY f.size DESC LIMIT 1) AS thumb_file_id,
          r.model_file_id, mf.filename,
          r.quantity, r.priority, r.status, r.material, r.color_hex,
-         coalesce(r.print_host_id, r.bambu_printer_id) AS printer_id,
-         coalesce(ph.name, bp.name, r.printer_name) AS printer_name,
+         r.print_host_id AS printer_id, coalesce(ph.name, r.printer_name) AS printer_name,
          r.due_at, r.closed_at, r.print_run_id,
          r.created_by, u.name AS created_by_name, r.created_at
   FROM print_requests r
   LEFT JOIN requesters p ON p.id = r.requester_id
   LEFT JOIN print_hosts ph ON ph.id = r.print_host_id
-  LEFT JOIN bambu_cloud_printers bp ON bp.id = r.bambu_printer_id
   LEFT JOIN models m ON m.id = r.model_id
   LEFT JOIN model_files mf ON mf.id = r.model_file_id
   LEFT JOIN "user" u ON u.id = r.created_by`
@@ -741,9 +738,7 @@ export async function listRequests(
       : null,
     options.modelId ? sql`r.model_id = ${options.modelId}` : null,
     options.requesterId ? sql`r.requester_id = ${options.requesterId}` : null,
-    options.printerId
-      ? sql`${options.printerId}::uuid IN (r.print_host_id, r.bambu_printer_id)`
-      : null,
+    options.printerId ? sql`r.print_host_id = ${options.printerId}` : null,
     options.due === 'overdue' ? OVERDUE : options.due === 'soon' ? DUE_SOON : null,
     // strpos rather than LIKE, so a % or _ in the search means itself.
     search

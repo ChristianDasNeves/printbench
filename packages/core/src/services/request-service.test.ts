@@ -182,7 +182,7 @@ describe('print queue', { tags: ['integration'] }, () => {
   async function cleanup() {
     await db.execute(sql`DELETE FROM print_requests`)
     await db.execute(sql`DELETE FROM requesters`)
-    await db.execute(sql`DELETE FROM print_hosts WHERE id = ${HOST}`)
+    await db.execute(sql`DELETE FROM print_hosts WHERE id IN (${HOST}, ${BAMBU})`)
     await db.execute(sql`DELETE FROM bambu_cloud_printers WHERE id = ${BAMBU}`)
     await db.execute(sql`DELETE FROM settings WHERE key = 'queueReferencePrefix'`)
     await db.execute(sql`DELETE FROM print_runs WHERE model_id IN (${DRAGON}, ${CLIP})`)
@@ -761,6 +761,9 @@ describe('print queue', { tags: ['integration'] }, () => {
       await db.execute(sql`
         INSERT INTO bambu_cloud_printers (id, serial, name, selected)
         VALUES (${BAMBU}, 'request-test-serial', 'P1S', true) ON CONFLICT DO NOTHING`)
+      await db.execute(sql`
+        INSERT INTO print_hosts (id, name, bambu_serial)
+        VALUES (${BAMBU}, 'P1S', 'request-test-serial') ON CONFLICT DO NOTHING`)
     })
 
     it('assigns either kind, moves between them, and records which one printed it', async () => {

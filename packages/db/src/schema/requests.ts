@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm'
 import {
-  check,
   index,
   integer,
   pgTable,
@@ -12,7 +11,6 @@ import {
 } from 'drizzle-orm/pg-core'
 import { printRequestPriority, printRequestStatus } from './enums'
 import { user } from './auth'
-import { bambuCloudPrinters } from './bambu'
 import { modelFiles, models } from './models'
 import { printHosts, printRuns } from './prints'
 
@@ -96,14 +94,10 @@ export const printRequests = pgTable(
     colorHex: text('color_hex'),
 
     /**
-     * The printer this is assigned to: a networked one or a Bambu one, never
-     * both. The name is kept beside them so a request still says where it was
-     * printed after the printer has been removed.
+     * The printer this is assigned to. The name is kept beside it so a request
+     * still says where it was printed after the printer has been removed.
      */
     printHostId: uuid('print_host_id').references(() => printHosts.id, { onDelete: 'set null' }),
-    bambuPrinterId: uuid('bambu_printer_id').references(() => bambuCloudPrinters.id, {
-      onDelete: 'set null',
-    }),
     printerName: text('printer_name'),
 
     /**
@@ -135,10 +129,6 @@ export const printRequests = pgTable(
       .where(sql`${t.modelId} IS NOT NULL`),
     uniqueIndex('print_requests_number_idx').on(t.number),
     index('print_requests_requester_idx').on(t.requesterId),
-    check(
-      'print_requests_one_printer',
-      sql`${t.printHostId} IS NULL OR ${t.bambuPrinterId} IS NULL`,
-    ),
     index('print_requests_creator_idx').on(t.createdBy),
     // Only ever looked up from a request that has one, and most never will.
     index('print_requests_print_run_idx')

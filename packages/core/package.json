@@ -21,6 +21,7 @@
     "./blink-monitor-sign-in": "./src/services/blink-monitor-sign-in.ts",
     "./blink-schedule": "./src/services/blink-schedule.ts",
     "./camera-pictures": "./src/services/camera-pictures.ts",
+    "./printers": "./src/services/printer-fields.ts",
     "./filaments": "./src/services/filament-fields.ts",
     "./filament-catalog-sync": "./src/services/filament-catalog-sync.ts",
     "./webhook-events": "./src/webhooks/event-types.ts"
@@ -35,6 +36,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1193.0",
     "@pb/db": "*",
     "@pb/filament-catalog": "*",
+    "@pb/printer-catalog": "*",
     "cron-parser": "^5.10.7",
     "drizzle-orm": "^0.45.4",
     "nanoid": "^6.0.2",

@@ -3,6 +3,7 @@ import type { Database } from '@pb/db'
 import {
   addModelToCollection,
   createCollection,
+  createPrinters,
   createRequest,
   createSpool,
   logPrint,
@@ -16,8 +17,8 @@ import {
  *
  * Creators, tags, licences and notes come from the library's own
  * .printbench.json sidecars, which a scan applies to every new model. This adds
- * what lives only in the database (collections, likes, filament stock, print
- * history and the queue) through the same services the app calls, so the seed
+ * what lives only in the database (collections, likes, filament stock, printers,
+ * print history and the queue) through the same services the app calls, so the seed
  * cannot drift from what the UI would have written.
  *
  * Dates are relative to the moment of seeding, so after every nightly reset the
@@ -59,6 +60,13 @@ export async function seedDemo(db: Database, userId: string, now = new Date()): 
       },
       userId,
     )
+  }
+
+  // Before the prints and requests, which are linked to them by name and id.
+  const printers: Record<string, string> = {}
+  for (const printer of PRINTERS) {
+    const [created] = await createPrinters(db, printer)
+    printers[printer.name] = created!.id
   }
 
   for (const print of PRINTS) {
@@ -105,6 +113,7 @@ export async function seedDemo(db: Database, userId: string, now = new Date()): 
         material: request.material ?? null,
         colorHex: request.colorHex ?? null,
         notes: request.notes ?? null,
+        printerId: request.printer ? printers[request.printer]! : null,
         dueAt: request.dueInDays ? new Date(now.getTime() + request.dueInDays * day) : null,
       },
       userId,
@@ -299,11 +308,25 @@ const SPOOLS = [
   },
 ]
 
+/**
+ * None has an address: the demo must not try to reach a printer, and a printer
+ * without one can still be queued for and logged against.
+ */
+const PRINTERS = [
+  { name: 'Bambu Lab P1S', manufacturer: 'Bambu Lab', model: 'P1S' },
+  { name: 'Prusa MK4S', manufacturer: 'Prusa', model: 'MK4S' },
+  { name: 'Voron 2.4', manufacturer: 'Voron', model: '2.4 350' },
+  // The one the Dashboard simulates, in apps/web/lib/demo-printer-status.ts.
+  { name: 'Workshop printer', manufacturer: 'Bambu Lab', model: 'A1 Mini' },
+] as const
+
+type PrinterName = (typeof PRINTERS)[number]['name']
+
 interface SeedPrint {
   model: string
   daysAgo: number
   hours: number
-  printer: string
+  printer: PrinterName
   slicer: string
   spool: string
   grams: number
@@ -509,6 +532,8 @@ interface SeedRequest {
   material?: string
   colorHex?: string
   notes?: string
+  /** Left out of most that are waiting, so that Start asks. */
+  printer?: PrinterName
   status?: 'printing' | 'failed' | 'reprint' | 'done'
 }
 
@@ -523,6 +548,7 @@ const REQUESTS: SeedRequest[] = [
     material: 'PLA',
     colorHex: '#23262f',
     notes: 'For the electronics drawer, matte black please.',
+    printer: 'Workshop printer',
     status: 'printing',
   },
   {
@@ -576,6 +602,7 @@ const REQUESTS: SeedRequest[] = [
     material: 'PLA',
     colorHex: '#23262f',
     notes: 'Came loose from the bed halfway up.',
+    printer: 'Voron 2.4',
     status: 'failed',
   },
   {
@@ -589,6 +616,7 @@ const REQUESTS: SeedRequest[] = [
     material: 'PLA',
     colorHex: '#2fa6a0',
     notes: 'The gears bind. Same again with more clearance.',
+    printer: 'Bambu Lab P1S',
     status: 'reprint',
   },
   {
@@ -605,6 +633,7 @@ const REQUESTS: SeedRequest[] = [
     by: 'Jordan',
     quantity: 10,
     priority: 'low',
+    printer: 'Prusa MK4S',
     status: 'done',
   },
 ]

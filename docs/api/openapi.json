@@ -3752,7 +3752,7 @@
       "get": {
         "operationId": "listQueuePrinters",
         "summary": "List the printers a request can be assigned to",
-        "description": "Ordered by name. Includes Bambu printers, which `/printers` does not.",
+        "description": "Ordered by name. The same printers as `/printers`, for tokens that only have `queue:read`.",
         "tags": ["Queue"],
         "security": [{ "bearerAuth": [] }],
         "x-required-scope": "queue:read",
@@ -4126,6 +4126,16 @@
             "in": "query",
             "required": false,
             "schema": { "type": "string", "maxLength": 64 }
+          },
+          {
+            "name": "printerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
           }
         ],
         "responses": {
@@ -4204,6 +4214,16 @@
                     "enum": ["in_progress", "success", "partial", "failed"]
                   },
                   "fileId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "printerId": {
                     "anyOf": [
                       {
                         "type": "string",
@@ -4599,6 +4619,16 @@
                     "enum": ["in_progress", "success", "partial", "failed"]
                   },
                   "fileId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "printerId": {
                     "anyOf": [
                       {
                         "type": "string",
@@ -6077,7 +6107,7 @@
       "get": {
         "operationId": "listPrinters",
         "summary": "List printers",
-        "description": "Ordered by name.",
+        "description": "Ordered by name. Includes printers that cannot be sent files; their `acceptedExtensions` is empty.",
         "tags": ["Printers"],
         "security": [{ "bearerAuth": [] }],
         "x-required-scope": "printer:read",
@@ -6216,7 +6246,7 @@
       "get": {
         "operationId": "getPrinterStatus",
         "summary": "Ask a printer whether it is online",
-        "description": "Contacts the printer now, waiting up to ten seconds. Also updates its `lastSeenAt`. Needs the role that may send files to printers.",
+        "description": "Contacts the printer now, waiting up to ten seconds, and updates its `lastSeenAt`. For a `bambu` printer it answers with the latest report from Bambu Cloud instead. A `reference` printer has nothing to ask, so the answer is 409. Needs the role that may send files to printers.",
         "tags": ["Printers"],
         "security": [{ "bearerAuth": [] }],
         "x-required-scope": "printer:send",
@@ -9490,7 +9520,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "name": { "type": "string" },
-          "kind": { "type": "string", "enum": ["network", "bambu"] }
+          "kind": { "type": "string", "enum": ["network", "bambu", "reference"] }
         },
         "required": ["id", "name", "kind"]
       },
@@ -9526,6 +9556,16 @@
           },
           "status": { "type": "string", "enum": ["in_progress", "success", "partial", "failed"] },
           "printedBy": { "type": ["string", "null"] },
+          "printerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              { "type": "null" }
+            ]
+          },
           "printerName": { "type": ["string", "null"] },
           "startedAt": {
             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
@@ -9604,6 +9644,7 @@
           "file",
           "status",
           "printedBy",
+          "printerId",
           "printerName",
           "startedAt",
           "finishedAt",
@@ -9797,13 +9838,25 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "name": { "type": "string" },
-          "protocol": { "type": "string", "enum": ["octoprint", "moonraker", "prusalink"] },
+          "manufacturer": { "type": ["string", "null"] },
+          "model": { "type": ["string", "null"] },
+          "kind": { "type": "string", "enum": ["network", "bambu", "reference"] },
+          "protocol": { "type": "string", "enum": ["octoprint", "moonraker", "prusalink", "none"] },
           "acceptedExtensions": { "type": "array", "items": { "type": "string" } },
           "lastSeenAt": {
             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
           }
         },
-        "required": ["id", "name", "protocol", "acceptedExtensions", "lastSeenAt"]
+        "required": [
+          "id",
+          "name",
+          "manufacturer",
+          "model",
+          "kind",
+          "protocol",
+          "acceptedExtensions",
+          "lastSeenAt"
+        ]
       },
       "User": {
         "type": "object",
