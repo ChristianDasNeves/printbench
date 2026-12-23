@@ -529,8 +529,13 @@ test('everyone manages their own API tokens on the API page, and an admin anyone
     await page.reload()
     await expect(page.getByText(otherEmail)).toBeVisible()
 
-    // Demoted with that page still open, they can press Revoke, but the server refuses.
+    // Demoted with that page still open, they can press both buttons, but the server refuses.
+    await page.getByRole('button', { name: 'New token' }).click()
+    await page.getByLabel('Token name').fill('Beyond my role')
+    await page.getByRole('checkbox', { name: /^model:write/ }).check()
     await db.execute(sql`UPDATE "user" SET role = 'viewer' WHERE email = ${email}`)
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await expect(page.getByText(/Your role cannot use the .+ scope/)).toBeVisible()
     await page.getByRole('button', { name: 'Revoke Someone else’s script' }).click()
     await expect(page.getByText(/That token was not found/)).toBeVisible()
     expect((await me(other.token)).status).toBe(200)
