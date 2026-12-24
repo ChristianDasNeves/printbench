@@ -50,6 +50,7 @@ export async function applyEmbeddedModelMetadata(
   metadata: EmbeddedModelMetadata,
   source?: Pick<MakerWorldModel, 'sourceUrl' | 'tags'>,
 ): Promise<{ applied: boolean; reason?: string }> {
+  let deferredSidecar = false
   const result = await db.transaction(async (transaction) => {
     // Drizzle transactions implement the query interface used by updateModel.
     const tx = transaction as unknown as Database
@@ -135,6 +136,10 @@ export async function applyEmbeddedModelMetadata(
         .update(schema.models)
         .set({ embeddedMetadataState: 'done' })
         .where(eq(schema.models.id, modelId))
+      // Uploads defer writing until analysis finishes, even when the 3MF adds
+      // nothing. A creator-only upload leaves the tag state unchanged.
+      deferredSidecar =
+        row.model.embeddedMetadataState === 'pending_upload_tags' || !!row.model.creatorId
       return { applied: false, reason: 'The project contains no missing descriptive fields.' }
     }
     // Disk writes wait until commit; a database rollback cannot leave metadata
@@ -143,7 +148,7 @@ export async function applyEmbeddedModelMetadata(
     if (!result.ok) throw new Error(result.error ?? 'Could not apply embedded metadata')
     return { applied: true }
   })
-  if (result.applied) await syncSidecar(db, modelId)
+  if (result.applied || deferredSidecar) await syncSidecar(db, modelId)
   return result
 }
 
