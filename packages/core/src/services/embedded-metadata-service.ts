@@ -6,7 +6,7 @@ import { basename, humanizeName } from '../library/paths'
 import { readPackageSidecar, readSidecar } from '../sidecar/sidecar'
 import { createStorageAdapter } from '../storage/factory'
 import { resolveLibraryLocation } from './s3-connection-service'
-import { syncSidecar, updateModel, type ModelPatch } from './model-service'
+import { setModelTags, syncSidecar, updateModel, type ModelPatch } from './model-service'
 
 /** Structural contract: core does not depend on the mesh/image decoder package. */
 export interface EmbeddedModelMetadata {
@@ -28,7 +28,7 @@ export async function isEmbeddedMetadataSource(
 ): Promise<boolean> {
   const result = await db.execute<{ id: string }>(sql`
     SELECT model_files.id FROM model_files JOIN models ON models.id = model_files.model_id
-    WHERE models.id = ${modelId} AND models.embedded_metadata_state = 'pending'
+    WHERE models.id = ${modelId} AND models.embedded_metadata_state IN ('pending', 'pending_upload_tags')
       AND NOT EXISTS (SELECT 1 FROM model_imports i
         WHERE i.model_id = models.id AND i.state <> 'complete')
       AND lower(model_files.extension) = '3mf' AND model_files.missing_at IS NULL
@@ -56,7 +56,10 @@ export async function applyEmbeddedModelMetadata(
     const locked = await tx.execute<{ id: string; embedded_metadata_state: string }>(sql`
       SELECT id, embedded_metadata_state FROM models WHERE id = ${modelId} FOR UPDATE
     `)
-    if (!locked.rows[0] || locked.rows[0].embedded_metadata_state !== 'pending') {
+    if (
+      !locked.rows[0] ||
+      !['pending', 'pending_upload_tags'].includes(locked.rows[0].embedded_metadata_state)
+    ) {
       return { applied: false, reason: 'Metadata is already authoritative.' }
     }
     const reserved = await tx.execute<{ id: string }>(sql`
@@ -107,12 +110,18 @@ export async function applyEmbeddedModelMetadata(
           title: 'MakerWorld',
         })
         .onConflictDoNothing()
-      const existingTags = await tx
-        .select({ id: schema.modelTags.tagId })
-        .from(schema.modelTags)
-        .where(eq(schema.modelTags.modelId, modelId))
-        .limit(1)
-      if (!existingTags.length && source.tags.length) patch.tags = source.tags
+      // An upload can win the race with analysis. Only that source permits
+      // merging into an existing set. Explicit edits still finish enrichment.
+      if (locked.rows[0].embedded_metadata_state === 'pending_upload_tags') {
+        await setModelTags(tx, modelId, source.tags, 'add')
+      } else {
+        const existingTags = await tx
+          .select({ id: schema.modelTags.tagId })
+          .from(schema.modelTags)
+          .where(eq(schema.modelTags.modelId, modelId))
+          .limit(1)
+        if (!existingTags.length && source.tags.length) patch.tags = source.tags
+      }
     }
     if (metadata.title && row.model.name === humanizeName(basename(row.model.path)))
       patch.name = metadata.title

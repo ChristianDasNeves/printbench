@@ -137,7 +137,7 @@ export async function finishUploadMetadata(
       .where(
         and(
           inArray(schema.models.id, changed),
-          sql`(embedded_metadata_state <> 'pending' OR NOT EXISTS (
+          sql`(embedded_metadata_state = 'done' OR NOT EXISTS (
         SELECT 1 FROM model_files WHERE model_id = models.id AND lower(extension) = '3mf' AND missing_at IS NULL))`,
         ),
       )
